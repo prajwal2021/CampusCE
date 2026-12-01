@@ -34,6 +34,9 @@ SCHEMA = 'cce'
 DENY = re.compile(
     r'^(DOB|Pin|Student SSN|TaxID|AuthCode|TransID|refNumber|Ethnicity|Race|Gender|LegalSex|Pronouns|SSOAuth|UserName|'
     r'Notes|OrderNote|InternalComment)$|(Address[0-9]?|Phone|Mobile|Fax|E-?mail[0-9]?)$', re.I)
+# Columns of a particular view never copied: who created / changed an order is the student's own login
+# (often an email address) when they bought online.
+DENY_VIEW = {'Orders_ttu': {'CreatedBy', 'ModifiedBy'}}
 # Keys are checked for uniqueness every run; a view without a usable key is replaced whenever anything changed.
 KEYS = {
     'Registrations_ttu': 'OrderDetailID', 'Students_ttu': 'ProfileID', 'Sections_ttu': 'ClassID', 'Orders_ttu': 'OrderID',
@@ -166,7 +169,7 @@ def main():
     views = {}
     for view, col, typ, prec, scale in cur.fetchall():
         views.setdefault(view, [])
-        if not DENY.search(col):
+        if not DENY.search(col) and col not in DENY_VIEW.get(view, ()):
             views[view].append({'name': safe_name(col), 'source': col, 'type': typ,
                                 'pgtype': pg_type(typ, prec, scale), 'nullable': True})
     cur.close()

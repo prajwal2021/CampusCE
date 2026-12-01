@@ -16,6 +16,12 @@ export async function GET(request, { params }) {
     const inGroup = `${groupExpr('c')} = '${key}' AND c.workflow_state <> 'deleted'${scopeCond(scope) ? ` AND ${scopeCond(scope)}` : ''}`;
     // CampusCE registrations in this program (the source of truth for students and enrollments)
     const R = `r.counted AND ${notTestReg('r')} AND ${groupExpr('r')} = '${key}'`;
+    // a program with no CampusCE registrations (CCFCS lives only in Canvas) is counted from Canvas
+    const hasCce = (await q(`SELECT EXISTS (SELECT 1 FROM cce.registrations r WHERE ${R}) AS x`)).rows[0].x;
+    // active students per Canvas course, from the source that applies
+    const ACTIVE = hasCce
+      ? `SELECT r.course_id, r.student_key AS who FROM cce.registrations r WHERE ${R} AND r.state = 'Active' AND r.course_id IS NOT NULL`
+      : `SELECT e.course_id, e.user_id::text AS who FROM dbo.canvas_enrollments e WHERE e.type = 'StudentEnrollment' AND ${T} AND e.workflow_state = 'active'`;
 
     const [counts, breakdown, topCourses, completion, instructors] = await Promise.all([
       q(`SELECT
@@ -29,12 +35,17 @@ export async function GET(request, { params }) {
              WHERE ${inGroup} AND e.type = 'TeacherEnrollment' AND e.workflow_state NOT IN ('deleted', 'rejected')) AS instructors,
            (SELECT count(*) FROM cce.registrations r WHERE ${R}) AS enrollments,
            (SELECT count(*) FROM cce.registrations r WHERE ${R} AND r.state = 'Dropped') AS dropped,
+           (SELECT count(DISTINCT e.user_id) FROM dbo.canvas_enrollments e JOIN dbo.canvas_courses c ON c.id = e.course_id
+             WHERE ${inGroup} AND e.type = 'StudentEnrollment' AND ${T} AND e.workflow_state NOT IN ('deleted', 'rejected')) AS canvas_students,
+           (SELECT count(DISTINCT e.user_id) FROM dbo.canvas_enrollments e JOIN dbo.canvas_courses c ON c.id = e.course_id
+             WHERE ${inGroup} AND e.type = 'StudentEnrollment' AND ${T} AND e.workflow_state = 'active') AS canvas_students_active,
+           (SELECT count(*) FROM dbo.canvas_enrollments e JOIN dbo.canvas_courses c ON c.id = e.course_id
+             WHERE ${inGroup} AND e.type = 'StudentEnrollment' AND ${T} AND e.workflow_state NOT IN ('deleted', 'rejected')) AS canvas_enrollments,
            (SELECT count(*) FROM dbo.canvas_assignments a JOIN dbo.canvas_courses c ON c.id = a.context_id AND a.context_type = 'Course'
              WHERE ${inGroup} AND a.workflow_state = 'published') AS assignments`),
 
-      q(`WITH s AS (SELECT r.course_id, r.student_key FROM cce.registrations r
-                  WHERE ${R} AND r.state = 'Active' AND r.course_id IS NOT NULL)
-         SELECT ${def.breakdown} AS label, count(DISTINCT c.id) AS courses, count(DISTINCT s.student_key) AS students
+      q(`WITH s AS (${ACTIVE})
+         SELECT ${def.breakdown} AS label, count(DISTINCT c.id) AS courses, count(DISTINCT s.who) AS students
          FROM dbo.canvas_courses c
          LEFT JOIN s ON s.course_id = c.id
          WHERE ${inGroup}
@@ -43,7 +54,7 @@ export async function GET(request, { params }) {
       q(`SELECT c.id, c.name,
                 CASE c.workflow_state WHEN 'available' THEN 'Published' WHEN 'claimed' THEN 'Unpublished'
                      WHEN 'completed' THEN 'Concluded' ELSE c.workflow_state END AS status,
-                (SELECT count(*) FROM cce.registrations r WHERE ${R} AND r.course_id = c.id AND r.state = 'Active') AS students
+                (SELECT count(*) FROM (${ACTIVE}) s WHERE s.course_id = c.id) AS students
          FROM dbo.canvas_courses c WHERE ${inGroup}
          ORDER BY students DESC, c.name LIMIT 8`),
 
@@ -89,7 +100,12 @@ export async function GET(request, { params }) {
       expected = CLA_EXPECTED.map(e => ({ ...e, found: !!bySis[e.sis], course_id: bySis[e.sis]?.id ?? null }));
     }
 
+    // a program with no CampusCE registrations (CCFCS lives only in Canvas) keeps its Canvas counts
+    const mc = counts.rows[0];
+    const fromCanvas = !hasCce;
+    if (fromCanvas) Object.assign(mc, { students: mc.canvas_students, students_active: mc.canvas_students_active, enrollments: mc.canvas_enrollments, dropped: null });
     return NextResponse.json({
+      source: fromCanvas ? 'canvas' : 'campusce',
       scope,
       group: { key, label: def.label, short: def.short, blurb: def.blurb, breakdownTitle: def.breakdownTitle },
       metrics: { ...counts.rows[0], avg_completion_pct: shortStats ? (shortStats.avg_short_pct ?? null) : (completion.rows[0]?.avg_completion_pct ?? null), ...(shortStats ? { short_completed: shortStats.short_completed, short_enrolled: shortStats.short_enrolled } : {}) },

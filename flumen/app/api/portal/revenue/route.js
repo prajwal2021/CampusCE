@@ -113,7 +113,7 @@ export async function GET(request) {
     const discountsSql = `
       SELECT coalesce(nullif(trim(d.title), ''), d.discountfeetype) AS label, d.discountfeetype AS kind, count(*)::int AS uses,
              abs(sum(d.discountfeeamount))::float AS amount
-      FROM cce.feediscount_ttu d JOIN ${REG} ON r.id = d.orderdetailid
+      FROM cce.feediscount_ttu d JOIN ${REG} ON r.id = d.registrationid
       WHERE ${dWhere} AND d.status IN ('Registered', 'Dropped', 'Dropped and Refunded')
       GROUP BY 1, 2 ORDER BY 4 DESC LIMIT 15`;
 

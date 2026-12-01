@@ -240,7 +240,9 @@ function Records({ d, f, label, onChanged }) {
   }, [d.records, show, term]);
   const counts = { all: d.records.length, real: d.records.filter(r => !r.is_test).length, test: d.records.filter(r => r.is_test).length };
   const picked = d.records.filter(r => sel.has(r.id));
-  const pickedUsers = [...new Set(picked.map(r => r.user_id).filter(Boolean))];
+  const pickedCe = [...new Set(picked.map(r => r.ce_number).filter(Boolean))];
+  const pickedUsers = [...new Set(picked.filter(r => !r.ce_number).map(r => r.user_id).filter(Boolean))];
+  const pickedPeople = pickedCe.length + pickedUsers.length;
   const toggle = id => setSel(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const allOn = rows.length > 0 && rows.every(r => sel.has(r.id));
 
@@ -284,10 +286,12 @@ function Records({ d, f, label, onChanged }) {
             onClick={() => change({ action: 'add', kind: 'registration', ids: picked.map(r => r.id), reason }, n => `${n} enrollment${n === 1 ? '' : 's'} marked as test.`)}>
             Mark enrollment{picked.length === 1 ? '' : 's'} as test
           </button>
-          {pickedUsers.length > 0 && (
+          {pickedPeople > 0 && (
             <button disabled={busy} className="btn-ghost text-sm" title="Every enrollment these people have, now and later, is treated as a test"
-              onClick={() => change({ action: 'add', kind: 'user', ids: pickedUsers, reason }, n => `${n} test account${n === 1 ? '' : 's'} added.`)}>
-              Mark student{pickedUsers.length === 1 ? '' : 's'} as test account
+              onClick={() => (pickedCe.length
+                ? change({ action: 'add', kind: 'student', ids: pickedCe, reason }, n => `${n} test account${n === 1 ? '' : 's'} added.`)
+                : change({ action: 'add', kind: 'user', ids: pickedUsers, reason }, n => `${n} test account${n === 1 ? '' : 's'} added.`))}>
+              Mark student{pickedPeople === 1 ? '' : 's'} as test account
             </button>
           )}
           <button disabled={busy} className="btn-ghost text-sm"
@@ -355,11 +359,16 @@ function TestsTab({ onChanged }) {
   if (error) return <ErrorBox message={error} />;
   if (!x) return <Loading />;
 
-  const addUser = (u, why) => change({ action: 'add', kind: 'user', ids: [u.id], reason: why || reason }, () => `${u.name} is now treated as a test account.`);
+  const addUser = (u, why) => change({ action: 'add', kind: u.kind === 'student' ? 'student' : 'user', ids: [u.kind === 'student' ? u.ce_number : u.id], reason: why || reason },
+    () => `${u.name} is now treated as a test account.`);
+  const accounts = [
+    ...x.users.map(u => ({ ...u, ...(u.live || {}), kind: 'user', id: u.id, name: u.live?.name || u.name, ce_number: u.live?.ce_number || u.ce })),
+    ...(x.students || []).map(u => ({ ...u, ...(u.live || {}), kind: 'student', id: u.id, name: u.live?.name || u.name, ce_number: u.id })),
+  ];
   const histTable = {
     columns: [
       { key: 'at', label: 'When', fmt: when }, { key: 'by', label: 'By' },
-      { key: 'action', label: 'Change', fmt: (v, r) => `${v === 'add' ? 'Excluded' : 'Counted again'}: ${r.kind === 'user' ? 'account' : r.kind === 'registration' ? 'registration' : 'enrollment'}` },
+      { key: 'action', label: 'Change', fmt: (v, r) => `${v === 'add' ? 'Excluded' : 'Counted again'}: ${r.kind === 'user' || r.kind === 'student' ? 'account' : r.kind === 'registration' ? 'registration' : 'enrollment'}` },
       { key: 'name', label: 'Student' }, { key: 'course', label: 'Course' }, { key: 'reason', label: 'Reason' },
     ],
     rows: x.log,
@@ -382,7 +391,7 @@ function TestsTab({ onChanged }) {
         <div className="px-5 pt-4 pb-3 flex flex-wrap items-center gap-3">
           <div className="flex-1 min-w-[240px]">
             <h3 className="section-title">Likely test accounts</h3>
-            <p className="text-xs text-zinc-500 mt-0.5">Student accounts with “test” in the name or login that aren't excluded yet. Check each one before excluding it.</p>
+            <p className="text-xs text-zinc-500 mt-0.5">People in CampusCE or Canvas with “test” in the name or login that aren't excluded yet. Check each one before excluding it.</p>
           </div>
           <input className="select w-full sm:w-64" placeholder="Reason (optional)" value={reason} onChange={e => setReason(e.target.value)} />
         </div>
@@ -395,20 +404,25 @@ function TestsTab({ onChanged }) {
         onExclude={(ids, why) => change({ action: 'add', kind: 'registration', ids, reason: why }, n => `${n} registration${n === 1 ? '' : 's'} marked as test.`)} />
 
       <PasteList busy={busy}
-        onExclude={(ids, why) => change({ action: 'add', kind: 'user', ids, reason: why }, n => `${n} test account${n === 1 ? '' : 's'} excluded.`)} />
+        onExclude={(items, why) => {
+          const ce = items.filter(i => i.kind === 'student').map(i => i.id);
+          const users = items.filter(i => i.kind !== 'student').map(i => i.id);
+          if (users.length) change({ action: 'add', kind: 'user', ids: users, reason: why }, n => `${n} test account${n === 1 ? '' : 's'} excluded.`);
+          if (ce.length) change({ action: 'add', kind: 'student', ids: ce, reason: why }, n => `${n} test account${n === 1 ? '' : 's'} excluded.`);
+        }} />
 
       <AddBySearch busy={busy} onAdd={u => addUser(u, reason || 'Added by search')} />
 
       <section className="card p-0">
         <div className="px-5 pt-4 pb-3">
-          <h3 className="section-title">Test accounts ({x.users.length})</h3>
-          <p className="text-xs text-zinc-500 mt-0.5">Every enrollment these people have is left out.</p>
+          <h3 className="section-title">Test accounts ({accounts.length})</h3>
+          <p className="text-xs text-zinc-500 mt-0.5">Every enrollment these people have, in CampusCE and Canvas, is left out. Counts are CampusCE registrations.</p>
         </div>
-        <PeopleTable rows={x.users.map(u => ({ ...u, ...(u.live || {}), id: u.id, name: u.live?.name || u.name, ce_number: u.live?.ce_number || u.ce }))}
+        <PeopleTable rows={accounts}
           empty="No test accounts yet."
           cols={[['Reason', r => r.reason || '—'], ['Added', r => `${r.by || '—'}, ${fmtDate(r.at)}`]]}
           action={r => <button disabled={busy} className="btn-ghost text-sm"
-            onClick={() => change({ action: 'remove', kind: 'user', ids: [r.id] }, () => `${r.name} counts again.`)}><Trash2 className="w-3.5 h-3.5" /> Remove</button>} />
+            onClick={() => change({ action: 'remove', kind: r.kind, ids: [r.id] }, () => `${r.name} counts again.`)}><Trash2 className="w-3.5 h-3.5" /> Remove</button>} />
       </section>
 
       <section className="card p-0">
@@ -504,8 +518,9 @@ function BatchList({ rows, busy, onExclude }) {
       <div className="px-5 pt-4 pb-3">
         <h3 className="section-title">Drops processed together</h3>
         <p className="text-xs text-zinc-500 mt-0.5">
-          Registrations one CampusCE user dropped for four or more people within the same hour, in the last six months. That is how test enrollments
-          get cleared out; real students drop one at a time. Check each batch, tick the test ones and mark them.
+          Drops one CampusCE user made for four or more people in one sitting (each within 30 minutes of the last) in the last six months, where most
+          of the registrations had no charge. That is how staff test enrollments get cleared out. Bulk drops of unpaid, priced registrations are not
+          listed. Check each batch, tick the test ones and mark them.
         </p>
       </div>
       {batches.length === 0 ? <p className="px-5 pb-5 text-sm text-zinc-500">No batches to review.</p> : (
@@ -524,7 +539,8 @@ function BatchList({ rows, busy, onExclude }) {
                     {r.user_id ? <Link href={`/person/${r.user_id}`} className="font-medium text-zinc-100 hover:text-accent">{r.student}</Link> : <span className="font-medium text-zinc-100">{r.student}</span>}
                     <span className="font-mono text-xs text-zinc-500">{r.ce_number || ''}</span>
                     <span className="truncate text-zinc-400" title={r.course}>{r.course}</span>
-                    <span className="ml-auto font-mono text-[11px] text-zinc-500">{r.sku}</span>
+                    <span className="ml-auto text-xs text-zinc-500 whitespace-nowrap">{r.amount ? `$${Math.round(r.amount)}` : 'No charge'} · {r.reg_source || '—'}</span>
+                    <span className="font-mono text-[11px] text-zinc-500">{r.sku}</span>
                   </li>
                 ))}
               </ul>
@@ -554,21 +570,28 @@ function PeopleTable({ rows, cols, action, empty }) {
         </tr></thead>
         <tbody>
           {rows.length === 0 && <tr><td colSpan={5 + cols.length} className="px-3 py-8 text-center text-zinc-500">{empty}</td></tr>}
-          {rows.map(r => (
-            <tr key={r.id} className="hover:bg-surface-3/50">
-              <td className="px-3 py-2 border-b border-surface-3 whitespace-nowrap"><Link href={`/person/${r.id}`} className="font-medium text-zinc-100 hover:text-accent">{r.name}</Link></td>
+          {rows.map(r => {
+            const canvasId = r.kind === 'student' ? r.user_id : r.id;
+            return (
+            <tr key={`${r.kind || 'user'}-${r.id}`} className="hover:bg-surface-3/50">
+              <td className="px-3 py-2 border-b border-surface-3 whitespace-nowrap">{canvasId
+                ? <Link href={`/person/${canvasId}`} className="font-medium text-zinc-100 hover:text-accent">{r.name}</Link>
+                : <span className="font-medium text-zinc-100" title="In CampusCE only">{r.name}</span>}</td>
               <td className="px-3 py-2 border-b border-surface-3 font-mono text-xs">{r.ce_number || '—'}</td>
               <td className="px-3 py-2 border-b border-surface-3 text-right tabular-nums">{fmtNum(r.enrollments ?? 0)}</td>
               <td className="px-3 py-2 border-b border-surface-3 text-right tabular-nums">{fmtNum(r.dropped ?? 0)}</td>
               {cols.map(([h, fn]) => <td key={h} className="px-3 py-2 border-b border-surface-3 max-w-[280px] truncate">{fn(r)}</td>)}
               <td className="px-3 py-2 border-b border-surface-3 text-right">{action(r)}</td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>
   );
 }
+
+const mkey = m => `${m.kind === 'student' ? 'student' : 'user'}:${m.id}`;
 
 /** Paste a list from CampusCE (names, CE numbers or emails), check the matches, exclude them together. */
 function PasteList({ busy, onExclude }) {
@@ -587,11 +610,12 @@ function PasteList({ busy, onExclude }) {
       const r = await post('/portal/exclusions', { action: 'resolve', lines });
       setRes(r.results);
       // tick the clear matches: exactly one account for the line, not already excluded
-      setSel(new Set(r.results.filter(x => x.matches.length === 1 && !x.matches[0].excluded).map(x => x.matches[0].id)));
+      setSel(new Set(r.results.filter(x => x.matches.length === 1 && !x.matches[0].excluded).map(x => mkey(x.matches[0]))));
     } catch (e) { setErr(e.message); } finally { setLooking(false); }
   };
   const toggle = id => setSel(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const missing = res ? res.filter(x => !x.matches.length).length : 0;
+  const picked = () => [...sel].map(k => { const [kind, id] = k.split(':'); return { kind, id }; });
 
   return (
     <section className="card p-0">
@@ -624,15 +648,17 @@ function PasteList({ busy, onExclude }) {
                 {res.flatMap(x => (x.matches.length ? x.matches : [null]).map((m, i) => (
                   <tr key={`${x.input}-${m?.id || 'none'}`} className={clsx('hover:bg-surface-3/50', !m && 'text-zinc-500')}>
                     <td className="px-3 py-2 border-b border-surface-3 w-8">
-                      {m && !m.excluded && <input type="checkbox" checked={sel.has(m.id)} onChange={() => toggle(m.id)} aria-label={`Exclude ${m.name}`} />}
+                      {m && !m.excluded && <input type="checkbox" checked={sel.has(mkey(m))} onChange={() => toggle(mkey(m))} aria-label={`Exclude ${m.name}`} />}
                     </td>
                     <td className="px-3 py-2 border-b border-surface-3 font-mono text-xs whitespace-nowrap">{i === 0 ? x.input : ''}</td>
                     <td className="px-3 py-2 border-b border-surface-3 whitespace-nowrap">
                       {m ? <>
-                        <Link href={`/person/${m.id}`} className="font-medium text-zinc-100 hover:text-accent">{m.name}</Link>
+                        {m.kind === 'student'
+                          ? <span className="font-medium text-zinc-100">{m.name} <span className="text-xs text-zinc-500">(CampusCE only)</span></span>
+                          : <Link href={`/person/${m.id}`} className="font-medium text-zinc-100 hover:text-accent">{m.name}</Link>}
                         {m.excluded && <span className="ml-2 text-xs text-zinc-500">already excluded</span>}
                         {x.matches.length > 1 && i === 0 && <span className="ml-2 text-xs text-accent">{x.matches.length} accounts match; pick the right one</span>}
-                      </> : 'No Canvas account found'}
+                      </> : 'No account found'}
                     </td>
                     <td className="px-3 py-2 border-b border-surface-3 font-mono text-xs">{m?.ce_number || (m ? '—' : '')}</td>
                     <td className="px-3 py-2 border-b border-surface-3 text-right tabular-nums">{m ? fmtNum(m.enrollments) : ''}</td>
@@ -646,7 +672,7 @@ function PasteList({ busy, onExclude }) {
           <div className="flex flex-wrap items-center gap-2">
             <input className="select flex-1 min-w-[200px]" placeholder="Reason, e.g. CampusCE test logins (list from Bonnie, Nov 23)" value={reason} onChange={e => setReason(e.target.value)} />
             <button className="btn-primary text-sm" disabled={busy || !sel.size}
-              onClick={() => { onExclude([...sel], reason || 'Test account list from CampusCE'); setSel(new Set()); setRes(null); setText(''); }}>
+              onClick={() => { onExclude(picked(), reason || 'Test account list from CampusCE'); setSel(new Set()); setRes(null); setText(''); }}>
               Exclude {sel.size} account{sel.size === 1 ? '' : 's'}
             </button>
           </div>

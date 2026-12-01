@@ -52,6 +52,8 @@ export async function GET(request, { params }) {
     const convertedTo = pred => freeDone.filter(f =>
       rows.some(o => o.key === f.key && !o.free && !o.dropped && pred(o) && new Date(o.created_at).getTime() >= f.doneAt));
 
+    // extensions / time-outs need an access period on the section; the CLA sections have none in CampusCE yet
+    const hasEndDates = rows.some(r => r.end_at);
     const timedOut = hasEndDates ? rows.filter(r => !r.done && r.end_at && new Date(r.end_at).getTime() < now) : [];
     const drops = rows.filter(r => r.dropped);
 
@@ -161,8 +163,6 @@ export async function GET(request, { params }) {
     const paid = rows.filter(r => paidCourse(r) && (r.balance || 0) <= 0 && (r.amount || 0) > 0);
     const payers = uniq(rows.filter(r => pays.rows.some(p => p.order_id === r.order_id)));
     const received = pays.rows.reduce((s, p) => s + (p.amount || 0), 0);
-    // extensions / time-outs need an access period on the section; the CLA sections have none in CampusCE yet
-    const hasEndDates = rows.some(r => r.end_at);
 
     const metrics = [
       m('unpaid_enrolled', 'Payments', 'Enrolled but not yet paid', unpaid, 'People enrolled in a paid course whose order still has a balance due, or whose registration is waiting for payment.'),

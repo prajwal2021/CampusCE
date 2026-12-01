@@ -52,7 +52,10 @@ export default function GroupPage() {
             </div>
           )}
         </div>
-        <p className="text-sm text-zinc-500">{g.blurb}</p>
+        <p className="text-sm text-zinc-500">{g.blurb}{' '}
+          {data.source === 'canvas'
+            ? 'This program has no CampusCE registrations, so its students and enrollments are counted from Canvas.'
+            : 'Students and enrollments are CampusCE registrations; courses, sections and assignments come from Canvas.'}</p>
       </div>
 
       {view === 'reporting' && g.key === 'cla' ? <Reporting /> : (<>
@@ -61,7 +64,7 @@ export default function GroupPage() {
         <Metric label="Students" value={fmtNum(m.students)} sub={`${fmtNum(m.students_active)} active`} href={`/browse/students${q}`} />
         <Metric label="Instructors" value={fmtNum(m.instructors)} href={`/browse/instructors${q}`} />
         <Metric label="Sections" value={fmtNum(m.sections)} href={`/browse/sections${q}`} />
-        <Metric label="Enrollments" value={fmtNum(m.enrollments)} href={`/browse/enrollments${q}`} />
+        <Metric label="Enrollments" value={fmtNum(m.enrollments)} sub={m.dropped !== null && m.dropped !== undefined ? `${fmtNum(m.dropped)} dropped` : undefined} href={`/browse/enrollments${q}`} />
         {g.key === 'cla'
           ? <Metric label="Short courses completed" value={fmtNum(m.short_completed)} sub={`of ${fmtNum(m.short_enrolled)} short-course enrollments`} href={`/browse/enrollments${q}`} />
           : <Metric label="Assignments" value={fmtNum(m.assignments)} sub="Published" href={`/browse/assignments${q}`} />}

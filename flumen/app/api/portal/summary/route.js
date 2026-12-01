@@ -51,7 +51,8 @@ export async function GET(request) {
     const regGroups = await q(`SELECT ${groupExpr('r')} AS key, count(DISTINCT r.student_key) FILTER (WHERE r.state = 'Active') AS students
       FROM cce.registrations r WHERE r.counted AND ${notTestReg('r')} GROUP BY 1`);
     const regByKey = Object.fromEntries(regGroups.rows.map(r => [r.key, r]));
-    const byKey = Object.fromEntries(groups.rows.map(r => [r.key, { ...r, students: regByKey[r.key]?.students ?? 0 }]));
+    // programs sold through CampusCE count CampusCE students; Canvas-only programs (CCFCS) keep their Canvas count
+    const byKey = Object.fromEntries(groups.rows.map(r => [r.key, { ...r, students: regByKey[r.key] ? regByKey[r.key].students : r.students }]));
 
     return NextResponse.json({
       ...res.rows[0],
