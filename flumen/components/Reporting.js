@@ -27,7 +27,7 @@ function Tile({ m }) {
       <p className="text-xs text-zinc-500 mt-1.5 flex-1">{waiting ? m.need : m.note}{m.interim ? ` Source of record: ${m.source}.` : ''}</p>
 
       <div className="mt-3 flex items-center justify-between gap-2">
-        <span className={waiting || m.interim ? 'badge-warn' : 'badge-ok'} title={m.interim ? `Will move to ${m.source} once we can read it` : undefined}>{waiting ? `Needs ${m.source}` : m.interim ? 'Interim: from Canvas' : 'From Canvas'}</span>
+        <span className={waiting ? 'badge-warn' : 'badge-ok'}>{waiting ? `Needs ${m.source}` : `From ${m.source}`}</span>
         {canOpen && (
           <button onClick={() => setOpen(o => !o)} className="text-xs text-accent hover:underline inline-flex items-center gap-1" aria-expanded={open}>
             {open ? 'Hide' : 'Show'} people <ChevronDown className={clsx('w-3 h-3 transition-transform', open && 'rotate-180')} />
@@ -38,8 +38,8 @@ function Tile({ m }) {
       {open && (
         <ul className="mt-3 pt-3 border-t border-surface-4 space-y-1 max-h-48 overflow-y-auto">
           {m.people.map(p => (
-            <li key={p.user_id} className="text-sm">
-              <Link href={`/person/${p.user_id}`} className={linkCls}>{p.name}</Link>
+            <li key={p.key || p.user_id} className="text-sm">
+              {p.user_id ? <Link href={`/person/${p.user_id}`} className={linkCls}>{p.name}</Link> : <span className="text-zinc-200">{p.name}</span>}
             </li>
           ))}
         </ul>
@@ -63,7 +63,7 @@ function Segment({ s }) {
       {open && (
         <ul className="mt-3 pt-3 border-t border-surface-4 space-y-1 max-h-48 overflow-y-auto">
           {s.people.map(p => (
-            <li key={p.user_id} className="text-sm"><Link href={`/person/${p.user_id}`} className={linkCls}>{p.name}</Link></li>
+            <li key={p.key || p.user_id} className="text-sm">{p.user_id ? <Link href={`/person/${p.user_id}`} className={linkCls}>{p.name}</Link> : <span className="text-zinc-200">{p.name}</span>}</li>
           ))}
         </ul>
       )}
@@ -169,8 +169,8 @@ function FreeVsPaid({ data }) {
             <tbody>
               {learners.length === 0 && <tr><td colSpan={8} className="px-5 py-10 text-center text-zinc-500">No learners yet.</td></tr>}
               {learners.map(l => (
-                <tr key={l.user_id} className="hover:bg-surface-3/40">
-                  <td className={td}><Link href={`/person/${l.user_id}`} className={linkCls}>{l.name}</Link></td>
+                <tr key={l.key || l.user_id} className="hover:bg-surface-3/40">
+                  <td className={td}>{l.user_id ? <Link href={`/person/${l.user_id}`} className={linkCls}>{l.name}</Link> : l.name}</td>
                   <td className={td}>{badge(l.free)}</td>
                   <td className={clsx(td, 'text-right tabular-nums')}>{l.paid_enrolled}</td>
                   <td className={clsx(td, 'text-right tabular-nums')}>{l.paid_completed}</td>
@@ -203,12 +203,12 @@ export default function Reporting() {
         <Info className="w-4 h-4 text-accent shrink-0 mt-0.5" />
         <div className="space-y-1">
           <p>
-            These numbers come from {fmtNum(config.enrollments_counted)} Canvas enrollments in the {fmtNum(data.courseStats.length)} Career Learning Academy courses,
-            and today they are all test accounts, not real learners. {waiting} of the {metrics.length} measures (RFIs, extensions and payments) cannot be filled yet because they live in Smartsheet or CampusCE. Free sign-ups and the conversions are shown from Canvas for now, marked Interim, until we can read CampusCE.
+            These numbers come from {fmtNum(config.enrollments_counted)} CampusCE registrations in the {fmtNum(data.courseStats.length)} Career Learning Academy courses,
+            with test enrollments left out. {waiting} of the {metrics.length} measures can't be filled yet: RFIs live in Smartsheet, and extensions and time-outs need an access period on the CLA sections in CampusCE.
           </p>
           <p className="text-xs text-zinc-500">
             Free course used for the funnel{config.free_is_assumed ? ' (assumed, to be confirmed)' : ''}: {config.free_courses.join(', ') || 'none set'}. {config.free_note}
-            Completion means the Canvas enrollment was concluded. A drop is a deactivated or removed enrollment. A time out is an enrollment
+            Completion means CampusCE recorded a completion date or final grade. A drop is a registration CampusCE marks dropped. A time out is a registration
             whose access end date passed before completion.
           </p>
         </div>

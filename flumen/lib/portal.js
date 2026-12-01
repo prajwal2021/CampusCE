@@ -15,7 +15,7 @@ const idJoin = (alias, col, pattern, userAlias) => `LEFT JOIN (
 export const CE_JOIN = (userAlias = 'u', alias = 'cen') => idJoin(alias, 'ce_number', '^CE[0-9]+$', userAlias);
 export const RNUM_JOIN = (userAlias = 'u', alias = 'rn') => idJoin(alias, 'r_number', '^R[0-9]{8}$', userAlias);
 
-import { notTest } from '@/lib/exclusions';
+import { notTest, notTestReg } from '@/lib/exclusions';
 
 const SUB_STUDENTS = `(SELECT count(*) FROM dbo.canvas_enrollments e WHERE e.course_id = c.id AND e.type = 'StudentEnrollment' AND e.workflow_state = 'active')`;
 const SUB_TEACHERS = `(SELECT count(DISTINCT e.user_id) FROM dbo.canvas_enrollments e WHERE e.course_id = c.id AND e.type = 'TeacherEnrollment' AND e.workflow_state = 'active')`;
@@ -199,6 +199,50 @@ export const TYPES = {
     ],
     sort: { student: 'u.sortable_name', ce_number: 'cen.ce_number', course: 'c.name', sku: 'c.sis_source_id', status: 'status', enrolled: 'e.created_at', completed: 'completed', last_activity: 'e.last_activity_at' },
     defaultSort: 'student',
+    link: { kind: 'person', key: 'user_id' },
+  },
+
+  // CampusCE registrations (cce.registrations): every registration, including waitlisted and unpaid ones
+  registrations: {
+    title: 'Registrations',
+    from: 'cce.registrations r',
+    groupAlias: 'r',
+    noScope: true,
+    dateCol: 'r.registered_at',
+    courseCol: 'r.course_id',
+    testCond: () => notTestReg('r'),
+    where: 'TRUE',
+    select: `r.id, r.canvas_user_id AS user_id, r.course_id, r.student, r.ce_number, r.name AS course, r.sku, r.unit, r.term,
+             r.state AS status, r.registered_at AS enrolled, coalesce(r.dropped_at, r.completed_at) AS ended, r.grade,
+             r.net_amount::float AS amount, r.reg_source, r.last_activity_at AS last_activity`,
+    statusExpr: 'r.state',
+    statuses: [
+      { value: 'Active', label: 'Active' },
+      { value: 'Completed', label: 'Completed' },
+      { value: 'Dropped', label: 'Dropped' },
+      { value: 'Waitlisted', label: 'Waitlisted' },
+      { value: 'Not paid', label: 'Not paid' },
+      { value: 'Cancelled', label: 'Cancelled' },
+    ],
+    search: ['r.student', 'r.ce_number', 'r.name', 'r.sku', 'r.unit', 'r.order_number'],
+    columns: [
+      { key: 'student', label: 'Student' },
+      { key: 'ce_number', label: 'CampusCE #', mono: true },
+      { key: 'course', label: 'Course', courseLink: true },
+      { key: 'sku', label: 'SKU', mono: true },
+      { key: 'unit', label: 'Unit' },
+      { key: 'status', label: 'Status', badge: true },
+      { key: 'enrolled', label: 'Registered', date: true },
+      { key: 'ended', label: 'Completed / dropped', date: true },
+      { key: 'grade', label: 'Grade' },
+      { key: 'amount', label: 'Amount', money: true },
+      { key: 'reg_source', label: 'Source' },
+      { key: 'last_activity', label: 'Last Canvas activity', date: true },
+    ],
+    sort: { student: 'r.student', ce_number: 'r.ce_number', course: 'r.name', sku: 'r.sku', unit: 'r.unit', status: 'r.state', enrolled: 'r.registered_at',
+            ended: 'ended', grade: 'r.grade', amount: 'r.net_amount', reg_source: 'r.reg_source', last_activity: 'r.last_activity_at' },
+    defaultSort: 'enrolled',
+    defaultDir: 'desc',
     link: { kind: 'person', key: 'user_id' },
   },
 

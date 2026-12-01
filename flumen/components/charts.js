@@ -348,7 +348,7 @@ export function Kpi({ label, value, sub, icon: Icon, delta, spark, href }) {
 }
 
 /** Horizontal share bars, for a handful of categories (status, recency...). */
-export function ShareBars({ items, total, colors }) {
+export function ShareBars({ items, total, colors, format }) {
   const c = useChartColors();
   const sum = total ?? items.reduce((s, i) => s + (i.value || 0), 0);
   if (!sum) return <Empty />;
@@ -360,7 +360,7 @@ export function ShareBars({ items, total, colors }) {
           <div key={it.label}>
             <div className="flex items-baseline justify-between text-sm mb-1.5">
               <span className="text-zinc-300 flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: colors?.[i] || c.series[i] }} />{it.label}</span>
-              <span className="tabular-nums"><span className="font-semibold text-zinc-100">{fmtN(it.value)}</span><span className="text-zinc-500 text-xs ml-1.5">{pct.toFixed(1)}%</span></span>
+              <span className="tabular-nums"><span className="font-semibold text-zinc-100">{format ? format(it.value) : fmtN(it.value)}</span><span className="text-zinc-500 text-xs ml-1.5">{pct.toFixed(1)}%</span></span>
             </div>
             <div className="h-2 rounded-full bg-surface-3 overflow-hidden">
               <div className="h-full rounded-full" style={{ width: `${pct}%`, background: colors?.[i] || c.series[i] }} />

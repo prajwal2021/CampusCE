@@ -123,30 +123,34 @@ function Completion({ e, r, label }) {
     <div className="card-sm flex items-start gap-3 text-sm text-zinc-400">
       <Info className="w-4 h-4 text-accent shrink-0 mt-0.5" />
       <p>
-        Two ways to measure completion. <span className="font-semibold text-zinc-200">Concluded in Canvas</span> counts enrollments marked completed, which most
-        courses never do. <span className="font-semibold text-zinc-200">Finished all assignments</span> counts students who turned in every published assignment in the course,
-        which is closer to what a stakeholder means by “completed”.
+        Two ways to measure completion. <span className="font-semibold text-zinc-200">Completed in CampusCE</span> counts registrations CampusCE has given a completion
+        date or final grade. <span className="font-semibold text-zinc-200">Finished all assignments</span> counts students who turned in every published assignment in the
+        Canvas course, which shows who did the work even before CampusCE records the completion.
       </p>
     </div>
     <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
       <Kpi label="Finished all assignments" icon={CheckCircle2} value={pct(k.finished_rate)} sub={`${fmtNum(k.finished_all)} of ${fmtNum(k.with_assignments)} enrollments in courses with assignments`} />
-      <Kpi label="Concluded in Canvas" value={pct(k.completion_rate)} sub={`${fmtNum(k.completed)} of ${fmtNum(k.enrollments)} enrollments`} />
+      <Kpi label="Completed in CampusCE" value={pct(k.completion_rate)} sub={`${fmtNum(k.completed)} of ${fmtNum(k.enrollments)} enrollments`} />
       <Kpi label="Avg assignment progress" value={pct(k.avg_progress)} sub="Published assignments turned in" />
       <Kpi label="Avg current grade" value={r.grades.avg === null ? '—' : `${r.grades.avg}%`} sub={`${fmtNum(r.grades.graded)} enrollments with a grade`} />
     </div>
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
       <ReportCard title="Completion rate by program" subtitle="Both completion measures, as a share of enrollments" filters={label} dataAsOf={e.data_as_of}
-        table={{ columns: [{ key: 'label', label: 'Program' }, { key: 'enrollments', label: 'Enrollments', num: true }, { key: 'finished_all', label: 'Finished all', num: true }, { key: 'finished_rate', label: 'Finished %', num: true, fmt: pctFmt }, { key: 'completed', label: 'Concluded', num: true }, { key: 'completion_rate', label: 'Concluded %', num: true, fmt: pctFmt }], rows: byProgram }}>
+        table={{ columns: [{ key: 'label', label: 'Program' }, { key: 'enrollments', label: 'Enrollments', num: true }, { key: 'finished_all', label: 'Finished all', num: true }, { key: 'finished_rate', label: 'Finished %', num: true, fmt: pctFmt }, { key: 'completed', label: 'Completed', num: true }, { key: 'completion_rate', label: 'Completed %', num: true, fmt: pctFmt }], rows: byProgram }}>
         <Bars data={byProgram} horizontal catWidth={210} labels valueFmt={v => `${v}%`}
-          series={[{ key: 'finished_rate', label: 'Finished all assignments' }, { key: 'completion_rate', label: 'Concluded in Canvas' }]} />
+          series={[{ key: 'finished_rate', label: 'Finished all assignments' }, { key: 'completion_rate', label: 'Completed in CampusCE' }]} />
       </ReportCard>
-      <ReportCard title="Grade distribution" subtitle="Current course score of each graded enrollment" filters={label} dataAsOf={e.data_as_of}
+      <ReportCard title="Grade distribution" subtitle="Canvas: current course score of each graded enrollment" filters={label} dataAsOf={e.data_as_of}
         table={{ columns: [{ key: 'label', label: 'Score band' }, { key: 'value', label: 'Enrollments', num: true }], rows: r.grades.bands }}>
         <Bars data={r.grades.bands} labels series={[{ key: 'value', label: 'Enrollments' }]} />
       </ReportCard>
     </div>
+    <ReportCard title="Final grades in CampusCE" subtitle="The final grade or result CampusCE recorded for each registration" filters={label} dataAsOf={e.data_as_of}
+      table={{ columns: [{ key: 'label', label: 'Grade' }, { key: 'value', label: 'Registrations', num: true }], rows: r.campusce_grades || [] }}>
+      <Bars data={r.campusce_grades || []} labels height={280} series={[{ key: 'value', label: 'Registrations' }]} />
+    </ReportCard>
     <ReportCard title="Course completion leaderboard" subtitle="Share of students who finished every assignment, in the 15 largest courses" filters={label} dataAsOf={e.data_as_of}
-      table={{ columns: [{ key: 'name', label: 'Course', link: { key: 'id', href: x => `/course/${x.id}` } }, { key: 'sku', label: 'SKU' }, { key: 'enrollments', label: 'Enrollments', num: true }, { key: 'finished_all', label: 'Finished all', num: true }, { key: 'finished_rate', label: 'Finished %', num: true, fmt: pctFmt }, { key: 'completed', label: 'Concluded', num: true }, { key: 'completion_rate', label: 'Concluded %', num: true, fmt: pctFmt }], rows: leaders }}>
+      table={{ columns: [{ key: 'name', label: 'Course', link: { key: 'id', href: x => `/course/${x.id}` } }, { key: 'sku', label: 'SKU' }, { key: 'enrollments', label: 'Enrollments', num: true }, { key: 'finished_all', label: 'Finished all', num: true }, { key: 'finished_rate', label: 'Finished %', num: true, fmt: pctFmt }, { key: 'completed', label: 'Completed', num: true }, { key: 'completion_rate', label: 'Completed %', num: true, fmt: pctFmt }], rows: leaders }}>
       <Bars data={leaders} category="name" horizontal catWidth={320} labels valueFmt={v => `${v}%`} series={[{ key: 'finished_rate', label: 'Finished all assignments' }]} />
     </ReportCard>
     <ReportCard title="Assignment progress" subtitle="Share of published assignments each enrollment has turned in" filters={label} dataAsOf={e.data_as_of}

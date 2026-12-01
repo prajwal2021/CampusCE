@@ -87,7 +87,7 @@ export default function ListTable({ type, group = '', extra = '', initialSort = 
   const exportTable = async () => {
     const d = await get(url(0, 5000, q, status, sort, dir, true));
     return {
-      columns: cols.map(c => ({ key: c.key, label: c.label, num: c.num, fmt: c.date ? v => (v ? fmtDate(v) : '') : undefined })),
+      columns: cols.map(c => ({ key: c.key, label: c.label, num: c.num || c.money, fmt: c.date ? v => (v ? fmtDate(v) : '') : undefined })),
       rows: d.rows,
     };
   };
@@ -102,7 +102,8 @@ export default function ListTable({ type, group = '', extra = '', initialSort = 
     if (c.mono) return <span className="font-mono text-xs text-zinc-300">{v}</span>;
     if (c.programLink && r.program_key) return <Link href={`/group/${r.program_key}`} className="badge-info hover:bg-accent/20">{v}</Link>;
     if (c.courseLink && r.course_id) return <Link href={`/course/${r.course_id}`} className={linkCls}>{v}</Link>;
-    if (ci === 0 && link) return <Link href={`/${KIND[link.kind]}/${r[link.key]}`} className={linkCls}>{v}</Link>;
+    if (c.money) return v === null || v === undefined ? '' : `$${fmtNum(Math.round(v))}`;
+    if (ci === 0 && link && r[link.key]) return <Link href={`/${KIND[link.kind]}/${r[link.key]}`} className={linkCls}>{v}</Link>;
     return v;
   };
 

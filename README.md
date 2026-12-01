@@ -16,4 +16,19 @@ database (CampusCE_ADS_DB) on tosmonline0003.
 On 0003 the Postgres container (campusce-pg) listens on 127.0.0.1:5433. Data is in schema dbo with lower-case
 table names; load history is in etl.run_table.
 
+## CampusCE registration data (source of truth)
+
+CampusCE's own database (conduit.corp.campusce.com, database Reporting, read-only SQL login) holds registrations,
+students, sections, orders and payments. It is the source of truth for enrollments, drops and money; Canvas (ADS)
+still supplies course activity, assignments and scores.
+
+- sync_campusce.py: runs on 0003 inside the campusce-etl container, started every 5 minutes by cron through
+  sync_campusce.sh (`*/5 * * * * $HOME/campusce_pipeline/repo/sync_campusce.sh`). Copies every `*_ttu` view into
+  schema cce with loader.load_table. Sensitive personal columns (dates of birth, PINs, SSN flags, tax ids, card codes,
+  addresses, phone numbers, emails, usernames, demographics, notes) are never copied. Needs neither the laptop nor
+  the VPN. State per view is in etl.sync_state; logs in ~/campusce_pipeline/logs.
+- cce_model.sql: builds cce.registrations, one row per registration with a clean state, UTC timestamps and its
+  Canvas course, person and enrollment. Rebuilt after every sync; Flumen reads it.
+- Credentials: campusce_db.env (git-ignored) on the laptop, ~/campusce_pipeline/secrets/campusce_db.env on 0003.
+
 The staging folder, logs and credentials are not tracked.

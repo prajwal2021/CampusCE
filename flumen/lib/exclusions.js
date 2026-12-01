@@ -14,7 +14,7 @@ const FILE = process.env.EXCLUSIONS_FILE
   || join(dirname(process.env.PASSWORD_FILE || '/data/passwords.json'), 'exclusions.json');
 const LOG_MAX = 1000;
 
-const empty = () => ({ users: [], enrollments: [], log: [] });
+const empty = () => ({ users: [], enrollments: [], registrations: [], log: [] });
 let cache = { mtime: -1, data: empty() };
 
 export function loadExclusions() {
@@ -23,7 +23,7 @@ export function loadExclusions() {
   if (mtime === cache.mtime) return cache.data;
   try {
     const d = JSON.parse(readFileSync(FILE, 'utf8'));
-    cache = { mtime, data: { users: d.users || [], enrollments: d.enrollments || [], log: d.log || [] } };
+    cache = { mtime, data: { users: d.users || [], enrollments: d.enrollments || [], registrations: d.registrations || [], log: d.log || [] } };
   } catch (e) {
     console.error('[flumen] exclusions file unreadable:', e.message);
     cache = { mtime, data: empty() };
@@ -60,16 +60,39 @@ export function isTest(a = 'e') {
   return c === 'TRUE' ? 'FALSE' : c.slice(4);
 }
 
+/**
+ * The same for CampusCE registrations (cce.registrations, alias r). A registration is a test when its person is a
+ * test account (by Canvas login or by CampusCE number, so people who never reached Canvas are covered too), when
+ * its Canvas enrollment was marked, or when the registration itself was marked.
+ */
+export function notTestReg(a = 'r') {
+  const { users, enrollments, registrations } = loadExclusions();
+  const u = ids(users), en = ids(enrollments), rg = ids(registrations);
+  const ce = [...new Set(users.map(x => String(x.ce || '').toUpperCase()).filter(x => /^CE[0-9]+$/.test(x)))];
+  const parts = [];
+  if (u.length) parts.push(`${a}.canvas_user_id = ANY('{${u.join(',')}}'::bigint[])`);
+  if (ce.length) parts.push(`${a}.ce_number = ANY('{${ce.join(',')}}'::text[])`);
+  if (en.length) parts.push(`${a}.canvas_enrollment_id = ANY('{${en.join(',')}}'::bigint[])`);
+  if (rg.length) parts.push(`${a}.id = ANY('{${rg.join(',')}}'::bigint[])`);
+  return parts.length ? `NOT coalesce(${parts.join(' OR ')}, false)` : 'TRUE';
+}
+
+export function isTestReg(a = 'r') {
+  const c = notTestReg(a);
+  return c === 'TRUE' ? 'FALSE' : c.slice(4);
+}
+
 /** Whether the request asked to keep test enrollments in (?tests=include). */
 export const includeTests = sp => sp.get('tests') === 'include';
 
 /**
- * Add or remove entries. items: [{ id, name, ce, course }]; kind: 'user' | 'enrollment'.
+ * Add or remove entries. items: [{ id, name, ce, course }]; kind: 'user' | 'enrollment' | 'registration'
+ * (a CampusCE registration, by its OrderDetailID).
  * Every change is kept in the log with who made it and why.
  */
 export function changeExclusions({ action, kind, items, reason, by }) {
   const data = structuredClone(loadExclusions());
-  const key = kind === 'user' ? 'users' : 'enrollments';
+  const key = kind === 'user' ? 'users' : kind === 'registration' ? 'registrations' : 'enrollments';
   const at = new Date().toISOString();
   const have = new Set(data[key].map(x => String(x.id)));
   let changed = 0;

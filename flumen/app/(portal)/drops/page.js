@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import clsx from 'clsx';
 import {
-  UserMinus, Percent, ShieldCheck, FlaskConical, Timer, Users, BarChart3, ListChecks, Search, Loader2, Plus, Trash2, Info,
+  UserMinus, Percent, ShieldCheck, FlaskConical, Timer, Users, BarChart3, ListChecks, Search, Loader2, Plus, Trash2, Info, RotateCcw,
 } from 'lucide-react';
 import { useFetch, Loading, ErrorBox, PageShell, PageHeader, fmtNum, fmtDate, fmtDateTime } from '@/components/portal';
 import { ReportRegistry, useRegistry, ReportCard, TrendChart, Bars, ShareBars, Kpi, ExportMenu, fmtPeriod } from '@/components/charts';
@@ -69,7 +69,7 @@ function Dashboard() {
 
   const header = (
     <PageHeader eyebrow="Insights" title="Drops & retention"
-      description="Who drops, when and from which courses, with CampusCE's test enrollments kept out so they don't inflate the drop rate. Mark tests on the Test enrollments tab or straight from the drop records."
+      description="Who drops, when and from which courses, from CampusCE's registration records, with test enrollments kept out so they don't inflate the drop rate. Mark tests on the Test enrollments tab or straight from the drop records."
       actions={d && tab.key !== 'tests' && <ExportAll key={tab.key} title={`Drops: ${tab.label.toLowerCase()}`} filters={label} dataAsOf={d.data_as_of} />} />
   );
 
@@ -103,8 +103,9 @@ function Dashboard() {
                 : <Records d={d} f={f} label={label} onChanged={refresh} />}
               {d.data_as_of && (
                 <p className="text-xs text-zinc-500">
-                  Data as of {fmtDateTime(d.data_as_of)} CST. A drop is an enrollment deactivated in Canvas without being completed; its drop date is
-                  when Canvas last updated it. Drop rates use the enrollments made in the date range and how many of them were dropped.
+                  CampusCE data as of {fmtDateTime(d.data_as_of)} CST (synced every 5 minutes). A drop is a registration CampusCE marks Dropped or
+                  Dropped and Refunded, dated by CampusCE's drop date. Drop rates use the registrations made in the date range and how many of them were
+                  dropped; waitlisted and unpaid registrations are not counted. Engagement comes from the linked Canvas enrollment.
                 </p>
               )}
             </div>
@@ -158,7 +159,7 @@ function Overview({ d, f, label }) {
       <Kpi label="Retention" icon={ShieldCheck} value={pct(k.retention_rate)} sub={`${fmtNum(k.active)} in progress · ${fmtNum(k.completed)} completed`} />
       <Kpi label="Test enrollments excluded" icon={FlaskConical} value={fmtNum(k.test_enrollments)} sub={`${fmtNum(k.test_dropped)} of them dropped`} />
       <Kpi label="Median time to drop" icon={Timer} value={k.median_days === null ? '—' : `${k.median_days} d`} sub="From enrolling to being dropped" />
-      <Kpi label="Students who dropped" icon={Users} value={fmtNum(k.students_dropped)} sub="Dropped at least one course" />
+      <Kpi label="Refunded" icon={RotateCcw} value={fmtNum(k.refunded)} sub={`${fmtNum(k.students_dropped)} students dropped · ${fmtNum(k.still_in_canvas)} still active in Canvas`} />
     </div>
 
     <ReportCard title="Drops over time" filters={label} dataAsOf={d.data_as_of}
@@ -187,7 +188,7 @@ function Overview({ d, f, label }) {
           { key: 'drop_rate', label: 'Drop rate', num: true, fmt: pctFmt }, { key: 'test_enrollments', label: 'Test enrollments', num: true }, { key: 'test_dropped', label: 'Test drops', num: true }], rows: d.by_program }}>
         <Bars data={d.by_program} horizontal catWidth={210} labels valueFmt={pctFmt} series={[{ key: 'drop_rate', label: 'Drop rate', slot: 0 }]} />
       </ReportCard>
-      <ReportCard title="How long before dropping" subtitle="Days between enrolling and being dropped (test enrollments left out)" filters={label} dataAsOf={d.data_as_of}
+      <ReportCard title="How long before dropping" subtitle="Days between registering and being dropped (test enrollments left out)" filters={label} dataAsOf={d.data_as_of}
         table={{ columns: [{ key: 'label', label: 'Time enrolled' }, { key: 'value', label: 'Drops', num: true }], rows: d.time_to_drop }}>
         <Bars data={d.time_to_drop} labels height={280} series={[{ key: 'value', label: 'Drops', slot: 0 }]} />
       </ReportCard>
@@ -205,7 +206,20 @@ function Overview({ d, f, label }) {
       </ReportCard>
       <ReportCard title="Engagement before dropping" subtitle="What dropped students had done in the course" filters={label} dataAsOf={d.data_as_of} minH={220}
         table={{ columns: [{ key: 'label', label: 'Before dropping' }, { key: 'value', label: 'Drops', num: true }], rows: d.engagement }}>
-        <div className="pt-2"><ShareBars items={d.engagement} colors={[c.series[0], c.series[3], c.series[1]]} /></div>
+        <div className="pt-2"><ShareBars items={d.engagement} colors={[c.series[0], c.series[3], c.series[1], c.axis]} /></div>
+      </ReportCard>
+    </div>
+
+    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+      <ReportCard title="Drop rate by CampusCE unit" subtitle="Dropped registrations as a share of each unit's registrations" filters={label} dataAsOf={d.data_as_of}
+        table={{ columns: [{ key: 'label', label: 'Unit' }, { key: 'enrollments', label: 'Enrollments', num: true }, { key: 'dropped', label: 'Dropped', num: true },
+          { key: 'refunded', label: 'Refunded', num: true }, { key: 'drop_rate', label: 'Drop rate', num: true, fmt: pctFmt }, { key: 'test_dropped', label: 'Test drops', num: true }], rows: d.by_unit }}>
+        <Bars data={d.by_unit} horizontal catWidth={260} labels valueFmt={pctFmt} series={[{ key: 'drop_rate', label: 'Drop rate', slot: 0 }]} />
+      </ReportCard>
+      <ReportCard title="Who processed the drops" subtitle="CampusCE user who last changed each dropped registration; test drops in grey" filters={label} dataAsOf={d.data_as_of}
+        table={{ columns: [{ key: 'label', label: 'CampusCE user' }, { key: 'drops', label: 'Drops', num: true }, { key: 'refunded', label: 'Refunded', num: true }, { key: 'test_drops', label: 'Test drops', num: true }], rows: d.by_staff }}>
+        <Bars data={d.by_staff} horizontal catWidth={150} stacked
+          series={[{ key: 'drops', label: 'Drops', slot: 0 }, { key: 'test_drops', label: 'Test drops (excluded)', color: testGrey }]} />
       </ReportCard>
     </div>
   </>);
@@ -222,18 +236,22 @@ function Records({ d, f, label, onChanged }) {
   const rows = useMemo(() => {
     const t = term.trim().toLowerCase();
     return d.records.filter(r => (show === 'all' || (show === 'test') === r.is_test)
-      && (!t || [r.student, r.ce_number, r.course, r.sku].some(v => v && String(v).toLowerCase().includes(t))));
+      && (!t || [r.student, r.ce_number, r.course, r.sku, r.unit, r.changed_by].some(v => v && String(v).toLowerCase().includes(t))));
   }, [d.records, show, term]);
   const counts = { all: d.records.length, real: d.records.filter(r => !r.is_test).length, test: d.records.filter(r => r.is_test).length };
   const picked = d.records.filter(r => sel.has(r.id));
+  const pickedUsers = [...new Set(picked.map(r => r.user_id).filter(Boolean))];
   const toggle = id => setSel(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const allOn = rows.length > 0 && rows.every(r => sel.has(r.id));
 
   const table = {
     columns: [
       { key: 'student', label: 'Student' }, { key: 'ce_number', label: 'CampusCE #' }, { key: 'course', label: 'Course' }, { key: 'sku', label: 'SKU' },
-      { key: 'program', label: 'Program' }, { key: 'enrolled', label: 'Enrolled', fmt: when }, { key: 'dropped_at', label: 'Dropped', fmt: when },
-      { key: 'days_enrolled', label: 'Days enrolled', num: true }, { key: 'last_activity', label: 'Last activity', fmt: when },
+      { key: 'program', label: 'Program' }, { key: 'unit', label: 'CampusCE unit' }, { key: 'term', label: 'Term' },
+      { key: 'enrolled', label: 'Registered', fmt: when }, { key: 'dropped_at', label: 'Dropped', fmt: when },
+      { key: 'days_enrolled', label: 'Days enrolled', num: true }, { key: 'status', label: 'CampusCE status' },
+      { key: 'changed_by', label: 'Processed by' }, { key: 'amount', label: 'Amount', num: true },
+      { key: 'canvas', label: 'Canvas enrollment' }, { key: 'last_activity', label: 'Last Canvas activity', fmt: when },
       { key: 'is_test', label: 'Test enrollment', fmt: v => (v ? 'Yes' : 'No') },
     ],
     rows,
@@ -245,7 +263,7 @@ function Records({ d, f, label, onChanged }) {
       <div className="px-5 pt-4 pb-3 flex flex-wrap items-center gap-3">
         <div className="min-w-[240px] flex-1">
           <h3 className="section-title">Drop records</h3>
-          <p className="text-xs text-zinc-500 mt-0.5">Each enrollment dropped in the date range, newest first. Tick rows to mark them as tests.</p>
+          <p className="text-xs text-zinc-500 mt-0.5">Each registration dropped in the date range, newest first. Tick rows to mark them as tests.</p>
         </div>
         <Segmented value={show} onChange={setShow} options={[
           { value: 'all', label: `All ${fmtNum(counts.all)}` }, { value: 'real', label: `Real ${fmtNum(counts.real)}` }, { value: 'test', label: `Tests ${fmtNum(counts.test)}` }]} />
@@ -263,15 +281,17 @@ function Records({ d, f, label, onChanged }) {
           <span className="text-sm font-medium text-zinc-200">{picked.length} selected</span>
           <input className="select flex-1 min-w-[180px]" placeholder="Reason (optional), e.g. store checkout test" value={reason} onChange={e => setReason(e.target.value)} />
           <button disabled={busy} className="btn-primary text-sm"
-            onClick={() => change({ action: 'add', kind: 'enrollment', ids: picked.map(r => r.id), reason }, n => `${n} enrollment${n === 1 ? '' : 's'} marked as test.`)}>
+            onClick={() => change({ action: 'add', kind: 'registration', ids: picked.map(r => r.id), reason }, n => `${n} enrollment${n === 1 ? '' : 's'} marked as test.`)}>
             Mark enrollment{picked.length === 1 ? '' : 's'} as test
           </button>
-          <button disabled={busy} className="btn-ghost text-sm" title="Every enrollment these people have, now and later, is treated as a test"
-            onClick={() => change({ action: 'add', kind: 'user', ids: [...new Set(picked.map(r => r.user_id))], reason }, n => `${n} test account${n === 1 ? '' : 's'} added.`)}>
-            Mark student{new Set(picked.map(r => r.user_id)).size === 1 ? '' : 's'} as test account
-          </button>
+          {pickedUsers.length > 0 && (
+            <button disabled={busy} className="btn-ghost text-sm" title="Every enrollment these people have, now and later, is treated as a test"
+              onClick={() => change({ action: 'add', kind: 'user', ids: pickedUsers, reason }, n => `${n} test account${n === 1 ? '' : 's'} added.`)}>
+              Mark student{pickedUsers.length === 1 ? '' : 's'} as test account
+            </button>
+          )}
           <button disabled={busy} className="btn-ghost text-sm"
-            onClick={() => change({ action: 'remove', kind: 'enrollment', ids: picked.map(r => r.id) }, n => `${n} enrollment${n === 1 ? '' : 's'} counted again.`)}>
+            onClick={() => change({ action: 'remove', kind: 'registration', ids: picked.map(r => r.id) }, n => `${n} enrollment${n === 1 ? '' : 's'} counted again.`)}>
             Not a test
           </button>
           {busy && <Loader2 className="w-4 h-4 animate-spin text-zinc-500" />}
@@ -287,27 +307,31 @@ function Records({ d, f, label, onChanged }) {
                 <input type="checkbox" aria-label="Select all shown" checked={allOn}
                   onChange={() => setSel(s => { const n = new Set(s); rows.forEach(r => (allOn ? n.delete(r.id) : n.add(r.id))); return n; })} />
               </th>
-              {['Student', 'CampusCE #', 'Course', 'Enrolled', 'Dropped', 'Days', 'Last activity', ''].map(h => (
+              {['Student', 'CampusCE #', 'Course', 'Registered', 'Dropped', 'Days', 'Processed by', 'Canvas', ''].map(h => (
                 <th key={h} className={clsx('px-3 py-2 bg-surface-1 border-b border-surface-4 whitespace-nowrap', h === 'Days' && 'text-right')}>{h}</th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={9} className="px-3 py-10 text-center text-zinc-500">No drops for these filters.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={10} className="px-3 py-10 text-center text-zinc-500">No drops for these filters.</td></tr>}
             {rows.slice(0, 1000).map(r => (
               <tr key={r.id} className={clsx('hover:bg-surface-3/50', r.is_test && 'text-zinc-500')}>
                 <td className="px-3 py-2 border-b border-surface-3"><input type="checkbox" checked={sel.has(r.id)} onChange={() => toggle(r.id)} aria-label={`Select ${r.student}`} /></td>
-                <td className="px-3 py-2 border-b border-surface-3 whitespace-nowrap"><Link href={`/person/${r.user_id}`} className="font-medium text-zinc-100 hover:text-accent">{r.student}</Link></td>
+                <td className="px-3 py-2 border-b border-surface-3 whitespace-nowrap">{r.user_id
+                  ? <Link href={`/person/${r.user_id}`} className="font-medium text-zinc-100 hover:text-accent">{r.student}</Link>
+                  : <span className="font-medium text-zinc-100">{r.student || '—'}</span>}</td>
                 <td className="px-3 py-2 border-b border-surface-3 font-mono text-xs whitespace-nowrap">{r.ce_number || '—'}</td>
                 <td className="px-3 py-2 border-b border-surface-3 max-w-[360px] truncate" title={r.course}>
-                  <Link href={`/course/${r.course_id}`} className="hover:text-accent">{r.course}</Link>
+                  {r.course_id ? <Link href={`/course/${r.course_id}`} className="hover:text-accent">{r.course}</Link> : r.course}
                   {r.sku && <span className="ml-1.5 font-mono text-[11px] text-zinc-500">{r.sku}</span>}
                 </td>
                 <td className="px-3 py-2 border-b border-surface-3 whitespace-nowrap">{fmtDate(r.enrolled)}</td>
                 <td className="px-3 py-2 border-b border-surface-3 whitespace-nowrap">{fmtDate(r.dropped_at)}</td>
                 <td className="px-3 py-2 border-b border-surface-3 text-right tabular-nums">{r.days_enrolled ?? '—'}</td>
-                <td className="px-3 py-2 border-b border-surface-3 whitespace-nowrap">{r.last_activity ? fmtDate(r.last_activity) : 'Never'}</td>
-                <td className="px-3 py-2 border-b border-surface-3">
+                <td className="px-3 py-2 border-b border-surface-3 whitespace-nowrap">{r.changed_by || '—'}</td>
+                <td className="px-3 py-2 border-b border-surface-3 whitespace-nowrap text-xs" title={r.last_activity ? `Last activity ${fmtDate(r.last_activity)}` : 'No Canvas activity'}>{r.canvas}</td>
+                <td className="px-3 py-2 border-b border-surface-3 whitespace-nowrap">
+                  {r.refunded && <span className="mr-1 inline-flex items-center rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-semibold text-zinc-400">Refunded</span>}
                   {r.is_test && <span className="inline-flex items-center gap-1 rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-semibold text-zinc-400"><FlaskConical className="w-3 h-3" />Test</span>}
                 </td>
               </tr>
@@ -335,7 +359,7 @@ function TestsTab({ onChanged }) {
   const histTable = {
     columns: [
       { key: 'at', label: 'When', fmt: when }, { key: 'by', label: 'By' },
-      { key: 'action', label: 'Change', fmt: (v, r) => `${v === 'add' ? 'Excluded' : 'Counted again'}: ${r.kind === 'user' ? 'account' : 'enrollment'}` },
+      { key: 'action', label: 'Change', fmt: (v, r) => `${v === 'add' ? 'Excluded' : 'Counted again'}: ${r.kind === 'user' ? 'account' : r.kind === 'registration' ? 'registration' : 'enrollment'}` },
       { key: 'name', label: 'Student' }, { key: 'course', label: 'Course' }, { key: 'reason', label: 'Reason' },
     ],
     rows: x.log,
@@ -367,6 +391,9 @@ function TestsTab({ onChanged }) {
           action={r => <button disabled={busy} onClick={() => addUser(r, reason || r.why)} className="btn-ghost text-sm"><Plus className="w-3.5 h-3.5" /> Exclude</button>} />
       </section>
 
+      <BatchList rows={x.batches} busy={busy}
+        onExclude={(ids, why) => change({ action: 'add', kind: 'registration', ids, reason: why }, n => `${n} registration${n === 1 ? '' : 's'} marked as test.`)} />
+
       <PasteList busy={busy}
         onExclude={(ids, why) => change({ action: 'add', kind: 'user', ids, reason: why }, n => `${n} test account${n === 1 ? '' : 's'} excluded.`)} />
 
@@ -386,7 +413,7 @@ function TestsTab({ onChanged }) {
 
       <section className="card p-0">
         <div className="px-5 pt-4 pb-3">
-          <h3 className="section-title">Single test enrollments ({x.enrollments.length})</h3>
+          <h3 className="section-title">Single test enrollments ({x.enrollments.length + x.registrations.length})</h3>
           <p className="text-xs text-zinc-500 mt-0.5">Marked from the drop records. The student's other enrollments still count.</p>
         </div>
         <div className="table-scroll mx-3 mb-4 rounded-lg border border-surface-3">
@@ -395,7 +422,20 @@ function TestsTab({ onChanged }) {
               {['Student', 'CampusCE #', 'Course', 'Status', 'Reason', 'Added', ''].map(h => <th key={h} className="px-3 py-2 bg-surface-1 border-b border-surface-4 whitespace-nowrap">{h}</th>)}
             </tr></thead>
             <tbody>
-              {x.enrollments.length === 0 && <tr><td colSpan={7} className="px-3 py-8 text-center text-zinc-500">No single enrollments marked.</td></tr>}
+              {x.registrations.map(r => (
+                <tr key={`r${r.id}`} className="hover:bg-surface-3/50">
+                  <td className="px-3 py-2 border-b border-surface-3 whitespace-nowrap">{r.live?.user_id ? <Link href={`/person/${r.live.user_id}`} className="font-medium text-zinc-100 hover:text-accent">{r.live.student}</Link> : (r.live?.student || r.name)}</td>
+                  <td className="px-3 py-2 border-b border-surface-3 font-mono text-xs">{r.live?.ce_number || r.ce || '—'}</td>
+                  <td className="px-3 py-2 border-b border-surface-3 max-w-[320px] truncate" title={r.live?.course || r.course}>{r.live?.course || r.course}{r.live?.sku && <span className="ml-1.5 font-mono text-[11px] text-zinc-500">{r.live.sku}</span>}</td>
+                  <td className="px-3 py-2 border-b border-surface-3">{r.live?.status || 'Not in CampusCE data'}</td>
+                  <td className="px-3 py-2 border-b border-surface-3">{r.reason || '—'}</td>
+                  <td className="px-3 py-2 border-b border-surface-3 whitespace-nowrap">{r.by || '—'}, {fmtDate(r.at)}</td>
+                  <td className="px-3 py-2 border-b border-surface-3 text-right">
+                    <button disabled={busy} className="btn-ghost text-sm" onClick={() => change({ action: 'remove', kind: 'registration', ids: [r.id] }, () => 'Registration counts again.')}><Trash2 className="w-3.5 h-3.5" /> Remove</button>
+                  </td>
+                </tr>
+              ))}
+              {x.enrollments.length + x.registrations.length === 0 && <tr><td colSpan={7} className="px-3 py-8 text-center text-zinc-500">No single enrollments marked.</td></tr>}
               {x.enrollments.map(r => (
                 <tr key={r.id} className="hover:bg-surface-3/50">
                   <td className="px-3 py-2 border-b border-surface-3 whitespace-nowrap">{r.live ? <Link href={`/person/${r.live.user_id}`} className="font-medium text-zinc-100 hover:text-accent">{r.live.student}</Link> : r.name}</td>
@@ -441,6 +481,65 @@ function TestsTab({ onChanged }) {
         </div>
       </section>
     </div>
+  );
+}
+
+/** CampusCE drops one staff member processed together: how CampusCE clears out test enrollments. */
+function BatchList({ rows, busy, onExclude }) {
+  const [sel, setSel] = useState(() => new Set());
+  const [reason, setReason] = useState('');
+  const batches = useMemo(() => {
+    const m = new Map();
+    for (const r of rows) {
+      const k = `${r.changed_by}|${r.batch}`;
+      if (!m.has(k)) m.set(k, { key: k, by: r.changed_by, at: r.batch, rows: [] });
+      m.get(k).rows.push(r);
+    }
+    return [...m.values()];
+  }, [rows]);
+  const toggle = ids => setSel(s => { const n = new Set(s); const on = ids.every(i => n.has(i)); ids.forEach(i => (on ? n.delete(i) : n.add(i))); return n; });
+
+  return (
+    <section className="card p-0">
+      <div className="px-5 pt-4 pb-3">
+        <h3 className="section-title">Drops processed together</h3>
+        <p className="text-xs text-zinc-500 mt-0.5">
+          Registrations one CampusCE user dropped for four or more people within the same hour, in the last six months. That is how test enrollments
+          get cleared out; real students drop one at a time. Check each batch, tick the test ones and mark them.
+        </p>
+      </div>
+      {batches.length === 0 ? <p className="px-5 pb-5 text-sm text-zinc-500">No batches to review.</p> : (
+        <div className="px-5 pb-4 space-y-4">
+          {batches.map(b => (
+            <div key={b.key} className="rounded-lg border border-surface-3">
+              <div className="px-3 py-2 flex flex-wrap items-center gap-2 bg-surface-1 rounded-t-lg border-b border-surface-3">
+                <input type="checkbox" aria-label="Select this batch" checked={b.rows.every(r => sel.has(r.id))} onChange={() => toggle(b.rows.map(r => r.id))} />
+                <span className="text-sm font-medium text-zinc-200">{fmtDateTime(b.at)}</span>
+                <span className="text-xs text-zinc-500">by {b.by} · {b.rows.length} registrations</span>
+              </div>
+              <ul className="divide-y divide-surface-3">
+                {b.rows.map(r => (
+                  <li key={r.id} className="px-3 py-1.5 flex items-center gap-3 text-sm">
+                    <input type="checkbox" checked={sel.has(r.id)} onChange={() => toggle([r.id])} aria-label={`Select ${r.student}`} />
+                    {r.user_id ? <Link href={`/person/${r.user_id}`} className="font-medium text-zinc-100 hover:text-accent">{r.student}</Link> : <span className="font-medium text-zinc-100">{r.student}</span>}
+                    <span className="font-mono text-xs text-zinc-500">{r.ce_number || ''}</span>
+                    <span className="truncate text-zinc-400" title={r.course}>{r.course}</span>
+                    <span className="ml-auto font-mono text-[11px] text-zinc-500">{r.sku}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <input className="select flex-1 min-w-[200px]" placeholder="Reason, e.g. CampusCE test enrollments dropped Nov 24" value={reason} onChange={e => setReason(e.target.value)} />
+            <button className="btn-primary text-sm" disabled={busy || !sel.size}
+              onClick={() => { onExclude([...sel], reason || 'Test enrollments dropped together by CampusCE staff'); setSel(new Set()); }}>
+              Mark {sel.size} as test
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 

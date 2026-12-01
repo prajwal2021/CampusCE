@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { q } from '@/lib/db';
 import { GROUPS, CLA_EXPECTED, groupExpr, scopeCond } from '@/lib/portal';
-import { notTest } from '@/lib/exclusions';
+import { notTest, notTestReg } from '@/lib/exclusions';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,6 +14,8 @@ export async function GET(request, { params }) {
 
     const scope = new URL(request.url).searchParams.get('scope') === 'all' ? 'all' : 'ce';
     const inGroup = `${groupExpr('c')} = '${key}' AND c.workflow_state <> 'deleted'${scopeCond(scope) ? ` AND ${scopeCond(scope)}` : ''}`;
+    // CampusCE registrations in this program (the source of truth for students and enrollments)
+    const R = `r.counted AND ${notTestReg('r')} AND ${groupExpr('r')} = '${key}'`;
 
     const [counts, breakdown, topCourses, completion, instructors] = await Promise.all([
       q(`SELECT
@@ -21,28 +23,27 @@ export async function GET(request, { params }) {
            (SELECT count(*) FROM dbo.canvas_courses c WHERE ${inGroup} AND c.workflow_state = 'available') AS courses_published,
            (SELECT count(*) FROM dbo.canvas_course_sections s JOIN dbo.canvas_courses c ON c.id = s.course_id
              WHERE ${inGroup} AND s.workflow_state <> 'deleted') AS sections,
-           (SELECT count(DISTINCT e.user_id) FROM dbo.canvas_enrollments e JOIN dbo.canvas_courses c ON c.id = e.course_id
-             WHERE ${inGroup} AND e.type = 'StudentEnrollment' AND ${T} AND e.workflow_state NOT IN ('deleted', 'rejected')) AS students,
-           (SELECT count(DISTINCT e.user_id) FROM dbo.canvas_enrollments e JOIN dbo.canvas_courses c ON c.id = e.course_id
-             WHERE ${inGroup} AND e.type = 'StudentEnrollment' AND ${T} AND e.workflow_state = 'active') AS students_active,
+           (SELECT count(DISTINCT r.student_key) FROM cce.registrations r WHERE ${R}) AS students,
+           (SELECT count(DISTINCT r.student_key) FROM cce.registrations r WHERE ${R} AND r.state = 'Active') AS students_active,
            (SELECT count(DISTINCT e.user_id) FROM dbo.canvas_enrollments e JOIN dbo.canvas_courses c ON c.id = e.course_id
              WHERE ${inGroup} AND e.type = 'TeacherEnrollment' AND e.workflow_state NOT IN ('deleted', 'rejected')) AS instructors,
-           (SELECT count(*) FROM dbo.canvas_enrollments e JOIN dbo.canvas_courses c ON c.id = e.course_id
-             WHERE ${inGroup} AND e.type = 'StudentEnrollment' AND ${T} AND e.workflow_state NOT IN ('deleted', 'rejected')) AS enrollments,
+           (SELECT count(*) FROM cce.registrations r WHERE ${R}) AS enrollments,
+           (SELECT count(*) FROM cce.registrations r WHERE ${R} AND r.state = 'Dropped') AS dropped,
            (SELECT count(*) FROM dbo.canvas_assignments a JOIN dbo.canvas_courses c ON c.id = a.context_id AND a.context_type = 'Course'
              WHERE ${inGroup} AND a.workflow_state = 'published') AS assignments`),
 
-      q(`SELECT ${def.breakdown} AS label, count(DISTINCT c.id) AS courses,
-                count(DISTINCT e.user_id) FILTER (WHERE e.type = 'StudentEnrollment' AND ${T} AND e.workflow_state = 'active') AS students
+      q(`WITH s AS (SELECT r.course_id, r.student_key FROM cce.registrations r
+                  WHERE ${R} AND r.state = 'Active' AND r.course_id IS NOT NULL)
+         SELECT ${def.breakdown} AS label, count(DISTINCT c.id) AS courses, count(DISTINCT s.student_key) AS students
          FROM dbo.canvas_courses c
-         LEFT JOIN dbo.canvas_enrollments e ON e.course_id = c.id
+         LEFT JOIN s ON s.course_id = c.id
          WHERE ${inGroup}
          GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 40`),
 
       q(`SELECT c.id, c.name,
                 CASE c.workflow_state WHEN 'available' THEN 'Published' WHEN 'claimed' THEN 'Unpublished'
                      WHEN 'completed' THEN 'Concluded' ELSE c.workflow_state END AS status,
-                (SELECT count(*) FROM dbo.canvas_enrollments e WHERE e.course_id = c.id AND e.type = 'StudentEnrollment' AND ${T} AND e.workflow_state = 'active') AS students
+                (SELECT count(*) FROM cce.registrations r WHERE ${R} AND r.course_id = c.id AND r.state = 'Active') AS students
          FROM dbo.canvas_courses c WHERE ${inGroup}
          ORDER BY students DESC, c.name LIMIT 8`),
 
@@ -70,11 +71,10 @@ export async function GET(request, { params }) {
     let shortStats = null;
     if (key === 'cla') {
       const s = await q(`WITH en AS (
-          SELECT e.user_id, e.course_id, bool_or(e.workflow_state = 'completed' OR e.completed_at IS NOT NULL) AS done
-          FROM dbo.canvas_enrollments e JOIN dbo.canvas_courses c ON c.id = e.course_id
-          WHERE ${inGroup} AND e.type = 'StudentEnrollment' AND ${T} AND e.workflow_state NOT IN ('deleted', 'rejected')
-            AND substr(c.sis_source_id, 3, 1) <> '0'
-          GROUP BY e.user_id, e.course_id),
+          SELECT r.student_key AS user_id, r.sku, bool_or(r.state = 'Completed') AS done
+          FROM cce.registrations r
+          WHERE ${R} AND r.state <> 'Dropped' AND substr(r.sku, 3, 1) <> '0'
+          GROUP BY r.student_key, r.sku),
         per AS (SELECT user_id, count(*) AS enrolled, count(*) FILTER (WHERE done) AS completed FROM en GROUP BY user_id)
         SELECT coalesce((SELECT count(*) FROM en WHERE done), 0) AS short_completed,
                coalesce((SELECT count(*) FROM en), 0) AS short_enrolled,
@@ -99,6 +99,7 @@ export async function GET(request, { params }) {
       expected,
     });
   } catch (err) {
+    console.error('[flumen] group', err.message);
     return NextResponse.json({ error: 'Could not load this group right now.' }, { status: 500 });
   }
 }

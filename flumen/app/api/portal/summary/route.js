@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { q } from '@/lib/db';
 import { GROUPS, groupExpr, scopeCond } from '@/lib/portal';
-import { notTest } from '@/lib/exclusions';
+import { notTest, notTestReg } from '@/lib/exclusions';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,6 +14,7 @@ export async function GET(request) {
     const sc = (scopeCond(scope) ? ` AND ${scopeCond(scope)}` : '') + (group ? ` AND ${groupExpr('c')} = '${group}'` : '');
     const scopeOnly = `c.workflow_state <> 'deleted'${scopeCond(scope) ? ` AND ${scopeCond(scope)}` : ''}`;
     const live = `c.workflow_state <> 'deleted'${sc}`;
+    const R = `r.counted AND ${notTestReg('r')}${group ? ` AND ${groupExpr('r')} = '${group}'` : ''}`;   // CampusCE registrations
 
     const res = await q(`
       SELECT
@@ -22,18 +23,16 @@ export async function GET(request) {
         (SELECT count(*) FROM dbo.canvas_courses WHERE workflow_state <> 'deleted') AS courses_all,
         (SELECT count(*) FROM dbo.canvas_course_sections s JOIN dbo.canvas_courses c ON c.id = s.course_id
           WHERE s.workflow_state <> 'deleted' AND ${live}) AS sections,
-        (SELECT count(DISTINCT e.user_id) FROM dbo.canvas_enrollments e JOIN dbo.canvas_courses c ON c.id = e.course_id
-          WHERE e.type = 'StudentEnrollment' AND ${T} AND e.workflow_state NOT IN ('deleted', 'rejected') AND ${live}) AS students,
-        (SELECT count(DISTINCT e.user_id) FROM dbo.canvas_enrollments e JOIN dbo.canvas_courses c ON c.id = e.course_id
-          WHERE e.type = 'StudentEnrollment' AND ${T} AND e.workflow_state = 'active' AND ${live}) AS students_active,
+        (SELECT count(DISTINCT r.student_key) FROM cce.registrations r WHERE ${R}) AS students,
+        (SELECT count(DISTINCT r.student_key) FROM cce.registrations r WHERE ${R} AND r.state = 'Active') AS students_active,
         (SELECT count(DISTINCT e.user_id) FROM dbo.canvas_enrollments e JOIN dbo.canvas_courses c ON c.id = e.course_id
           WHERE e.type = 'TeacherEnrollment' AND e.workflow_state NOT IN ('deleted', 'rejected') AND ${live}) AS instructors,
         (SELECT count(DISTINCT e.user_id) FROM dbo.canvas_enrollments e JOIN dbo.canvas_courses c ON c.id = e.course_id
           WHERE e.type = 'TeacherEnrollment' AND e.workflow_state = 'active' AND ${live}) AS instructors_active,
-        (SELECT count(*) FROM dbo.canvas_enrollments e JOIN dbo.canvas_courses c ON c.id = e.course_id
-          WHERE e.type = 'StudentEnrollment' AND ${T} AND e.workflow_state NOT IN ('deleted', 'rejected') AND ${live}) AS enrollments,
-        (SELECT count(*) FROM dbo.canvas_enrollments e JOIN dbo.canvas_courses c ON c.id = e.course_id
-          WHERE e.type = 'StudentEnrollment' AND ${T} AND e.workflow_state = 'active' AND ${live}) AS enrollments_active,
+        (SELECT count(*) FROM cce.registrations r WHERE ${R}) AS enrollments,
+        (SELECT count(*) FROM cce.registrations r WHERE ${R} AND r.state = 'Active') AS enrollments_active,
+        (SELECT count(*) FROM cce.registrations r WHERE ${R} AND r.state = 'Dropped') AS enrollments_dropped,
+        (SELECT max(synced_at) FROM etl.sync_state WHERE source = 'campusce') AS campusce_as_of,
         (SELECT count(*) FROM dbo.canvas_assignments a JOIN dbo.canvas_courses c ON c.id = a.context_id AND a.context_type = 'Course'
           WHERE a.workflow_state <> 'deleted' AND ${live}) AS assignments,
         (SELECT count(*) FROM dbo.canvas_assignments a JOIN dbo.canvas_courses c ON c.id = a.context_id AND a.context_type = 'Course'
@@ -49,7 +48,10 @@ export async function GET(request) {
       JOIN dbo.canvas_courses c ON c.id = g.id
       LEFT JOIN dbo.canvas_enrollments e ON e.course_id = c.id
       GROUP BY g.key`);
-    const byKey = Object.fromEntries(groups.rows.map(r => [r.key, r]));
+    const regGroups = await q(`SELECT ${groupExpr('r')} AS key, count(DISTINCT r.student_key) FILTER (WHERE r.state = 'Active') AS students
+      FROM cce.registrations r WHERE r.counted AND ${notTestReg('r')} GROUP BY 1`);
+    const regByKey = Object.fromEntries(regGroups.rows.map(r => [r.key, r]));
+    const byKey = Object.fromEntries(groups.rows.map(r => [r.key, { ...r, students: regByKey[r.key]?.students ?? 0 }]));
 
     return NextResponse.json({
       ...res.rows[0],
@@ -61,6 +63,7 @@ export async function GET(request) {
       })),
     });
   } catch (err) {
+    console.error('[flumen] summary', err.message);
     return NextResponse.json({ error: 'Could not load the overview right now.' }, { status: 500 });
   }
 }

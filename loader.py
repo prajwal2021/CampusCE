@@ -22,9 +22,7 @@ import time
 
 import psycopg2
 
-RUN_DIR = sys.argv[1]
-RUN_ID = os.environ.get('RUN_ID') or os.path.basename(RUN_DIR.rstrip('/'))
-TARGET_SCHEMA = 'dbo'
+TARGET_SCHEMA = 'dbo'   # default; a run's schema json may name another (CampusCE data goes to cce)
 
 
 def ident(name):
@@ -52,23 +50,26 @@ def ensure_state_tables(conn):
             PRIMARY KEY (run_id, table_name))""")
 
 
-def load_table(conn, schema_json, expected_rows):
+def load_table(conn, schema_json, expected_rows, sources):
+    """Merge one table. sources: text file objects holding the CSV rows. Caller commits."""
     table = schema_json['table']
+    schema = schema_json.get('target_schema') or TARGET_SCHEMA
     cols = schema_json['columns']
     pk = [c.lower() for c in schema_json['pk']]
     names = [c['name'].lower() for c in cols]
     if len(set(names)) != len(names):
         raise RuntimeError(f'{table}: column names collide after lower-casing')
-    target = f'{TARGET_SCHEMA}.{ident(table)}'
+    target = f'{ident(schema)}.{ident(table)}'
     col_defs = ', '.join(f'{ident(c["name"])} {c["pgtype"]}{"" if c["nullable"] else " NOT NULL"}' for c in cols)
     pk_def = f', PRIMARY KEY ({", ".join(ident(c) for c in pk)})' if pk else ''
     col_list = ', '.join(ident(n) for n in names)
 
     with conn.cursor() as cur:
+        cur.execute(f'CREATE SCHEMA IF NOT EXISTS {ident(schema)}')
         cur.execute(f'CREATE TABLE IF NOT EXISTS {target} ({col_defs}{pk_def})')
         cur.execute("""SELECT column_name FROM information_schema.columns
                        WHERE table_schema = %s AND table_name = %s ORDER BY ordinal_position""",
-                    (TARGET_SCHEMA, table.lower()))
+                    (schema.lower(), table.lower()))
         existing = [r[0] for r in cur.fetchall()]
 
         # Auto-add columns that exist in source but not yet in the target
@@ -85,10 +86,8 @@ def load_table(conn, schema_json, expected_rows):
         # Create staging table matching source column order (CSV column order)
         stg_defs = ', '.join(f'{ident(c["name"])} {c["pgtype"]}' for c in cols)
         cur.execute(f'CREATE TEMP TABLE stg ({stg_defs}) ON COMMIT DROP')
-        batches = sorted(glob.glob(os.path.join(RUN_DIR, 'data', table, '*.csv.gz')))
-        for b in batches:
-            with gzip.open(b, 'rt', encoding='utf-8', newline='') as fh:
-                cur.copy_expert('COPY stg FROM STDIN WITH (FORMAT csv)', fh)
+        for fh in sources:
+            cur.copy_expert('COPY stg FROM STDIN WITH (FORMAT csv)', fh)
         cur.execute('SELECT count(*) FROM stg')
         staged = cur.fetchone()[0]
         if staged != expected_rows:
@@ -122,13 +121,19 @@ def load_table(conn, schema_json, expected_rows):
         final = cur.fetchone()[0]
         if final != expected_rows:
             raise RuntimeError(f'{table}: target has {final} rows after merge, expected {expected_rows}')
-        cur.execute('INSERT INTO etl.run_table (run_id, table_name, rows_in_snapshot, changed_rows, deleted_rows) '
-                    'VALUES (%s, %s, %s, %s, %s)', (RUN_ID, table, staged, changed, deleted))
     return staged, changed, deleted
 
 
+def run_files(run_dir, table):
+    for b in sorted(glob.glob(os.path.join(run_dir, 'data', table, '*.csv.gz'))):
+        with gzip.open(b, 'rt', encoding='utf-8', newline='') as fh:
+            yield fh
+
+
 def main():
-    with open(os.path.join(RUN_DIR, 'manifest.json'), encoding='utf-8-sig') as fh:
+    run_dir = sys.argv[1]
+    run_id = os.environ.get('RUN_ID') or os.path.basename(run_dir.rstrip('/'))
+    with open(os.path.join(run_dir, 'manifest.json'), encoding='utf-8-sig') as fh:
         manifest = json.load(fh)
     conn = connect()
     ensure_state_tables(conn)
@@ -136,16 +141,19 @@ def main():
     for t in manifest['tables']:
         table = t['table']
         with conn.cursor() as cur:
-            cur.execute('SELECT 1 FROM etl.run_table WHERE run_id = %s AND table_name = %s', (RUN_ID, table))
+            cur.execute('SELECT 1 FROM etl.run_table WHERE run_id = %s AND table_name = %s', (run_id, table))
             done = cur.fetchone() is not None
         conn.commit()
         if done:
             log(f'skip {table} (already loaded for this run)')
             continue
         try:
-            with open(os.path.join(RUN_DIR, 'schema', f'{table}.json'), encoding='utf-8-sig') as fh:
+            with open(os.path.join(run_dir, 'schema', f'{table}.json'), encoding='utf-8-sig') as fh:
                 schema_json = json.load(fh)
-            rows, changed, deleted = load_table(conn, schema_json, t['rows'])
+            rows, changed, deleted = load_table(conn, schema_json, t['rows'], run_files(run_dir, table))
+            with conn.cursor() as cur:
+                cur.execute('INSERT INTO etl.run_table (run_id, table_name, rows_in_snapshot, changed_rows, deleted_rows) '
+                            'VALUES (%s, %s, %s, %s, %s)', (run_id, table, rows, changed, deleted))
             conn.commit()
             log(f'loaded {table}: {rows} rows, {changed} changed, {deleted} deleted')
         except Exception as exc:  # roll back this table only; carry on with the others
@@ -154,9 +162,9 @@ def main():
             failures.append(table)
     conn.close()
     if failures:
-        log(f'run {RUN_ID} incomplete; failed tables: {", ".join(failures)}')
+        log(f'run {run_id} incomplete; failed tables: {", ".join(failures)}')
         sys.exit(1)
-    log(f'run {RUN_ID} fully loaded')
+    log(f'run {run_id} fully loaded')
 
 
 if __name__ == '__main__':

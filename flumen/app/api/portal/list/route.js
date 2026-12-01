@@ -27,8 +27,9 @@ export async function GET(request) {
     const params = [];
     const where = [def.where];
     if (def.testAlias && !includeTests(sp)) where.push(notTest(def.testAlias));
-    if (group && typeof def.from !== 'function') where.push(`${groupExpr('c')} = '${group}'`);
-    if (scopeCond(scope) && typeof def.from !== 'function') where.push(scopeCond(scope));
+    if (def.testCond && !includeTests(sp)) where.push(def.testCond());
+    if (group && typeof def.from !== 'function') where.push(`${groupExpr(def.groupAlias || 'c')} = '${group}'`);
+    if (!def.noScope && scopeCond(scope) && typeof def.from !== 'function') where.push(scopeCond(scope));
     const iso = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
     if (def.dateCol && iso(sp.get('from'))) { params.push(iso(sp.get('from'))); where.push(`${def.dateCol} >= $${params.length}::date`); }
     if (def.dateCol && iso(sp.get('to'))) { params.push(iso(sp.get('to'))); where.push(`${def.dateCol} < $${params.length}::date + 1`); }
@@ -65,6 +66,7 @@ export async function GET(request) {
       rows: res.rows.map(({ _total, ...r }) => r),
     });
   } catch (err) {
+    console.error('[flumen] list', err.message);
     return NextResponse.json({ error: 'Could not load this list right now.' }, { status: 500 });
   }
 }

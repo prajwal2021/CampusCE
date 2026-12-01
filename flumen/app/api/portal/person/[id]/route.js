@@ -21,7 +21,8 @@ export async function GET(request, { params }) {
        WHERE u.id = $1 AND u.workflow_state <> 'deleted'`, [id]);
     if (person.rows.length === 0) return NextResponse.json({ error: 'Person not found' }, { status: 404 });
 
-    const [taking, teaching, submissions] = await Promise.all([
+    const ce = person.rows[0].ce_number;
+    const [taking, teaching, submissions, registrations] = await Promise.all([
       q(`WITH pub AS (
            SELECT context_id AS course_id, count(*) AS n FROM dbo.canvas_assignments
            WHERE context_type = 'Course' AND workflow_state = 'published' GROUP BY context_id),
@@ -68,6 +69,11 @@ export async function GET(request, { params }) {
          WHERE s.user_id = $1 AND s.workflow_state IN ('submitted', 'graded', 'pending_review')
          ORDER BY coalesce(s.submitted_at, s.graded_at, s.updated_at) DESC NULLS LAST
          LIMIT 300`, [id]),
+      // CampusCE registrations, by Canvas login or CampusCE number (includes courses that never reached Canvas)
+      q(`SELECT r.id, r.course_id, coalesce(r.name, r.title) AS course, r.sku, r.unit, r.term, r.state AS status, r.status AS campusce_status,
+                r.registered_at, r.dropped_at, r.completed_at, r.grade, r.net_amount::float AS amount, r.order_number, r.reg_source
+         FROM cce.registrations r WHERE r.canvas_user_id = $1 OR ($2::text IS NOT NULL AND r.ce_number = $2)
+         ORDER BY r.registered_at DESC LIMIT 300`, [id, ce]),
     ]);
 
     const t = taking.rows;
@@ -87,8 +93,10 @@ export async function GET(request, { params }) {
       taking: t,
       teaching: teaching.rows,
       submissions: submissions.rows,
+      registrations: registrations.rows,
     });
   } catch (err) {
+    console.error('[flumen] person', err.message);
     return NextResponse.json({ error: 'Could not load this person right now.' }, { status: 500 });
   }
 }

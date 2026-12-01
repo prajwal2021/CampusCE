@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Users, GraduationCap, CheckCircle2, TrendingUp, BookOpen, UserSquare2, ArrowRight, FileBarChart2, RefreshCw,
-  Search, Layers, ListChecks, UserMinus,
+  Search, Layers, ListChecks, UserMinus, DollarSign,
 } from 'lucide-react';
 import { useFetch, Loading, ErrorBox, PageShell, StatusBadge, fmtNum, fmtDate, fmtDateTime, linkCls } from '@/components/portal';
 import { Kpi, Delta, Sparkline, TrendChart, Bars, ShareBars, ReportCard } from '@/components/charts';
@@ -34,7 +34,7 @@ export default function Home() {
   const summary = useFetch('/portal/summary', opt);
   const all = useFetch('/portal/enrollments?grain=month', opt);
   const recent = useFetch(`/portal/enrollments?grain=day&from=${day(-29)}&to=${day(0)}`, opt);
-  const latest = useFetch('/portal/list?type=enrollments&sort=enrolled&dir=desc&limit=8', opt);
+  const latest = useFetch('/portal/list?type=registrations&sort=enrolled&dir=desc&limit=8', opt);
   const pg = programParam(program);
   const pname = programLabel(program);
 
@@ -46,8 +46,9 @@ export default function Home() {
   const r = recent.data;
   const k = e.kpis;
   const trend = e.trend.slice(-18);
-  const fresh = ago(s.data_as_of);
-  const stale = s.data_as_of && Date.now() - new Date(s.data_as_of).getTime() > 24 * 3600000;
+  // CampusCE syncs every 5 minutes; Canvas (ADS) once or twice a day
+  const fresh = ago(s.campusce_as_of || s.data_as_of);
+  const stale = s.campusce_as_of && Date.now() - new Date(s.campusce_as_of).getTime() > 3600000;
 
   return (
     <PageShell>
@@ -62,7 +63,7 @@ export default function Home() {
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {fresh && (
-            <span title={`Last sync ${fmtDateTime(s.data_as_of)} CST`}
+            <span title={`CampusCE synced ${fmtDateTime(s.campusce_as_of)} CST · Canvas loaded ${fmtDateTime(s.data_as_of)} CST`}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border ${stale ? 'border-amber-500/30 bg-amber-500/10 text-amber-400' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'}`}>
               <RefreshCw className="w-3.5 h-3.5" /> Data synced {fresh}
             </span>
@@ -79,18 +80,18 @@ export default function Home() {
           sub={r ? `${fmtNum(r.kpis.enrollments)} new in the last 30 days` : null}
           spark={<Sparkline data={trend} k="enrollments" />} />
         <Kpi label="Students" icon={GraduationCap} value={fmtNum(s.students)} sub={`${fmtNum(s.students_active)} currently active`} href="/browse/students" />
-        <Kpi label="Finished all assignments" icon={CheckCircle2} value={k.finished_rate === null ? '—' : `${k.finished_rate}%`}
-          sub={`${fmtNum(k.finished_all)} enrollments · ${k.completion_rate ?? 0}% concluded in Canvas`} href="/reports?tab=completion" />
+        <Kpi label="Completed" icon={CheckCircle2} value={k.completion_rate === null ? '—' : `${k.completion_rate}%`}
+          sub={`${fmtNum(k.completed)} enrollments · ${k.finished_rate ?? 0}% finished every Canvas assignment`} href="/reports?tab=completion" />
         <Kpi label="Avg assignment progress" icon={TrendingUp} value={k.avg_progress === null ? '—' : `${k.avg_progress}%`}
-          sub="Published assignments turned in, per enrollment" href="/enrollments" />
+          sub="Canvas: published assignments turned in" href="/enrollments" />
         <Kpi label="Courses" icon={BookOpen} value={fmtNum(s.courses)} sub={`${fmtNum(s.courses_published)} published`} href="/browse/courses" />
         <Kpi label="Instructors" icon={UserSquare2} value={fmtNum(s.instructors)} sub={`${fmtNum(s.instructors_active)} active`} href="/browse/instructors" />
       </div>
 
       {/* trend + status */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <ReportCard className="xl:col-span-2" title="Enrollments over time" subtitle="New enrollments and completions per month"
-          dataAsOf={s.data_as_of} filters={`${pname} · ${scope === 'ce' ? 'CampusCE courses' : 'All Canvas courses'} · all time`}
+        <ReportCard className="xl:col-span-2" title="Enrollments over time" subtitle="New CampusCE registrations and completions per month"
+          dataAsOf={e.data_as_of} filters={`${pname} · ${scope === 'ce' ? 'CampusCE courses' : 'All Canvas courses'} · all time`}
           right={<Link href="/reports" className="text-xs font-medium text-accent hover:underline hidden sm:inline">Open reports</Link>}
           table={{ columns: [
             { key: 'period', label: 'Month', fmt: v => new Date(v).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', year: 'numeric' }) },
@@ -99,11 +100,11 @@ export default function Home() {
           <TrendChart data={trend} grain="month" series={[{ key: 'enrollments', label: 'Enrollments' }, { key: 'completions', label: 'Completions' }]} height={300} />
         </ReportCard>
 
-        <ReportCard title="Enrollment status" subtitle="Where every enrollment stands today" dataAsOf={s.data_as_of}
+        <ReportCard title="Enrollment status" subtitle="Where every CampusCE registration stands today" dataAsOf={e.data_as_of}
           table={{ columns: [{ key: 'label', label: 'Status' }, { key: 'value', label: 'Enrollments', num: true }], rows: e.by_status }}
           minH={240}
           footer={<span>{fmtNum(k.students)} students across {fmtNum(k.courses)} courses with enrollments.</span>}>
-          <div className="pt-2"><ShareBars items={e.by_status} colors={[c.series[1], c.series[2], c.series[0], c.series[3]]} /></div>
+          <div className="pt-2"><ShareBars items={e.by_status} colors={[c.series[1], c.series[2], c.series[0], c.series[3], c.axis]} /></div>
         </ReportCard>
       </div>
 
@@ -112,7 +113,7 @@ export default function Home() {
         {pg ? (
           <ReportCard title="Enrollments by course" subtitle={`${pname}: enrolled and finished every assignment`} dataAsOf={s.data_as_of}
             right={<Link href={`/group/${pg}`} className="text-xs font-medium text-accent hover:underline">Program page</Link>}
-            table={{ columns: [{ key: 'name', label: 'Course' }, { key: 'sku', label: 'SKU' }, { key: 'enrollments', label: 'Enrollments', num: true }, { key: 'finished_all', label: 'Finished all', num: true }, { key: 'completed', label: 'Concluded', num: true }], rows: e.by_course }}>
+            table={{ columns: [{ key: 'name', label: 'Course' }, { key: 'sku', label: 'SKU' }, { key: 'enrollments', label: 'Enrollments', num: true }, { key: 'finished_all', label: 'Finished all', num: true }, { key: 'completed', label: 'Completed', num: true }], rows: e.by_course }}>
             <Bars data={e.by_course} category="name" horizontal catWidth={260} labels
               series={[{ key: 'enrollments', label: 'Enrollments' }, { key: 'finished_all', label: 'Finished all assignments' }]}
               onClick={d => { const id = d?.payload?.id || d?.id; if (id) window.location.href = `${process.env.NEXT_PUBLIC_BASE_PATH || ''}/course/${id}`; }} />
@@ -145,9 +146,9 @@ export default function Home() {
               </tr></thead>
               <tbody>
                 {e.by_course.slice(0, 8).map(row => (
-                  <tr key={row.id} className="hover:bg-surface-3/50">
+                  <tr key={row.sku} className="hover:bg-surface-3/50">
                     <td className="px-5 py-2.5 border-b border-surface-3 min-w-0">
-                      <Link href={`/course/${row.id}`} className={`${linkCls} block truncate`} title={row.name}>{row.name}</Link>
+                      {row.id ? <Link href={`/course/${row.id}`} className={`${linkCls} block truncate`} title={row.name}>{row.name}</Link> : <span className="block truncate" title={row.name}>{row.name}</span>}
                       {row.sku && <span className="text-[11px] font-mono text-zinc-500">{row.sku}</span>}
                     </td>
                     <td className="px-3 py-2.5 border-b border-surface-3 text-right tabular-nums text-zinc-300">{fmtNum(row.enrollments)}</td>
@@ -173,9 +174,9 @@ export default function Home() {
           <div className="px-5 pt-4 pb-3 flex items-center justify-between">
             <div>
               <h3 className="section-title">Latest enrollments</h3>
-              <p className="text-xs text-zinc-500 mt-0.5">The most recent sign-ups in the data</p>
+              <p className="text-xs text-zinc-500 mt-0.5">The most recent CampusCE registrations</p>
             </div>
-            <Link href="/browse/enrollments?sort=enrolled" className="text-xs font-medium text-accent hover:underline">All enrollment records</Link>
+            <Link href="/enrollments" className="text-xs font-medium text-accent hover:underline">All registrations</Link>
           </div>
           <ul className="divide-y divide-surface-3 border-t border-surface-4">
             {(latest.data?.rows || []).map(row => (
@@ -185,11 +186,11 @@ export default function Home() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm truncate">
-                    <Link href={`/person/${row.user_id}`} className={linkCls}>{row.student}</Link>
+                    {row.user_id ? <Link href={`/person/${row.user_id}`} className={linkCls}>{row.student}</Link> : <span className="text-zinc-100">{row.student}</span>}
                     {row.ce_number && <span className="ml-2 text-[11px] font-mono text-zinc-500">{row.ce_number}</span>}
                   </p>
                   <p className="text-xs text-zinc-500 truncate">
-                    <Link href={`/course/${row.course_id}`} className="hover:text-zinc-200">{row.course}</Link>
+                    {row.course_id ? <Link href={`/course/${row.course_id}`} className="hover:text-zinc-200">{row.course}</Link> : row.course}
                   </p>
                 </div>
                 <StatusBadge status={row.status} />
@@ -207,6 +208,7 @@ export default function Home() {
             {[
               { href: '/enrollments', icon: Users, title: 'Enrollment dashboard', text: 'Filter by date, program and course' },
               { href: '/drops', icon: UserMinus, title: 'Drops & retention', text: 'Drop rate without test enrollments' },
+              { href: '/revenue', icon: DollarSign, title: 'Revenue & payments', text: 'Payments, refunds, balances owed' },
               { href: '/reports', icon: FileBarChart2, title: 'Reports', text: 'Trends, comparisons and exports' },
               { href: '/browse/students', icon: Search, title: 'Find a student', text: 'By name or CampusCE number' },
               { href: '/programs', icon: Layers, title: 'Programs', text: 'CLA, microcertificates, CCFCS' },
