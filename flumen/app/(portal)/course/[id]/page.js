@@ -23,6 +23,7 @@ export default function CoursePage() {
         <div className="flex items-start gap-3 flex-wrap">
           <h1 className="page-title">{c.name}</h1>
           <StatusBadge status={c.status} />
+          {c.sku && <Link href={`/classes/${encodeURIComponent(c.sku)}`} className="btn-outline text-sm ml-auto">Class report</Link>}
         </div>
       </div>
 

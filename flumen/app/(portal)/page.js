@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Users, GraduationCap, CheckCircle2, TrendingUp, BookOpen, UserSquare2, ArrowRight, FileBarChart2, RefreshCw,
-  Search, Layers, ListChecks, UserMinus, DollarSign,
+  Search, Layers, ListChecks, UserMinus, DollarSign, BookMarked,
 } from 'lucide-react';
 import { useFetch, Loading, ErrorBox, PageShell, StatusBadge, fmtNum, fmtDate, fmtDateTime, linkCls } from '@/components/portal';
 import { Kpi, Delta, Sparkline, TrendChart, Bars, ShareBars, ReportCard } from '@/components/charts';
@@ -34,6 +34,9 @@ export default function Home() {
   const summary = useFetch('/portal/summary', opt);
   const all = useFetch('/portal/enrollments?grain=month', opt);
   const recent = useFetch(`/portal/enrollments?grain=day&from=${day(-29)}&to=${day(0)}`, opt);
+  const [span, setSpan] = useState(90);
+  const RANGES = [{ days: 30, label: '30 days' }, { days: 90, label: '90 days' }, { days: 180, label: '6 months' }, { days: 365, label: '12 months' }];
+  const daily = useFetch(`/portal/enrollments?grain=day&from=${day(1 - span)}&to=${day(0)}`, opt);
   const latest = useFetch('/portal/list?type=registrations&sort=enrolled&dir=desc&limit=8', opt);
   const pg = programParam(program);
   const pname = programLabel(program);
@@ -90,14 +93,26 @@ export default function Home() {
 
       {/* trend + status */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <ReportCard className="xl:col-span-2" title="Enrollments over time" subtitle="New CampusCE registrations and completions per month"
-          dataAsOf={e.data_as_of} filters={`${pname} · ${scope === 'ce' ? 'CampusCE courses' : 'All Canvas courses'} · all time`}
-          right={<Link href="/reports" className="text-xs font-medium text-accent hover:underline hidden sm:inline">Open reports</Link>}
+        <ReportCard className="xl:col-span-2" title="Enrollments over time" subtitle={`Day by day: new registrations, new students, completions and drops, last ${RANGES.find(r => r.days === span).label}`}
+          dataAsOf={e.data_as_of} filters={`${pname} · last ${RANGES.find(r => r.days === span).label}`}
+          right={<div className="flex items-center gap-2" data-no-export>
+            <select className="select py-1 text-xs" value={span} onChange={ev => setSpan(Number(ev.target.value))} aria-label="Time span">
+              {RANGES.map(r => <option key={r.days} value={r.days}>{r.label}</option>)}
+            </select>
+            <Link href="/enrollments?range=90d&grain=day" className="text-xs font-medium text-accent hover:underline hidden sm:inline">Open</Link>
+          </div>}
           table={{ columns: [
-            { key: 'period', label: 'Month', fmt: v => new Date(v).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', year: 'numeric' }) },
-            { key: 'enrollments', label: 'Enrollments', num: true }, { key: 'completions', label: 'Completions', num: true },
-          ], rows: e.trend }}>
-          <TrendChart data={trend} grain="month" series={[{ key: 'enrollments', label: 'Enrollments' }, { key: 'completions', label: 'Completions' }]} height={300} />
+            { key: 'period', label: 'Day', fmt: v => new Date(v).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }) },
+            { key: 'enrollments', label: 'New registrations', num: true }, { key: 'new_students', label: 'New students', num: true },
+            { key: 'completions', label: 'Completions', num: true }, { key: 'drops', label: 'Drops', num: true },
+          ], rows: daily.data?.trend || [] }}>
+          {daily.data
+            ? <div className={daily.loading ? 'opacity-60 transition-opacity' : ''}>
+                <TrendChart data={daily.data.trend} grain="day" kind="line" height={300}
+                  series={[{ key: 'enrollments', label: 'New registrations', slot: 1 }, { key: 'new_students', label: 'New students', slot: 4 },
+                    { key: 'completions', label: 'Completions', slot: 2 }, { key: 'drops', label: 'Drops', slot: 0 }]} />
+              </div>
+            : <div className="h-[300px] flex items-center justify-center text-sm text-zinc-500">Loading…</div>}
         </ReportCard>
 
         <ReportCard title="Enrollment status" subtitle="Where every CampusCE registration stands today" dataAsOf={e.data_as_of}
@@ -148,7 +163,7 @@ export default function Home() {
                 {e.by_course.slice(0, 8).map(row => (
                   <tr key={row.sku} className="hover:bg-surface-3/50">
                     <td className="px-5 py-2.5 border-b border-surface-3 min-w-0">
-                      {row.id ? <Link href={`/course/${row.id}`} className={`${linkCls} block truncate`} title={row.name}>{row.name}</Link> : <span className="block truncate" title={row.name}>{row.name}</span>}
+                      <Link href={`/classes/${encodeURIComponent(row.sku)}`} className={`${linkCls} block truncate`} title={`${row.name}: class report`}>{row.name}</Link>
                       {row.sku && <span className="text-[11px] font-mono text-zinc-500">{row.sku}</span>}
                     </td>
                     <td className="px-3 py-2.5 border-b border-surface-3 text-right tabular-nums text-zinc-300">{fmtNum(row.enrollments)}</td>
@@ -209,6 +224,7 @@ export default function Home() {
               { href: '/enrollments', icon: Users, title: 'Enrollment dashboard', text: 'Filter by date, program and course' },
               { href: '/drops', icon: UserMinus, title: 'Drops & retention', text: 'Drop rate without test enrollments' },
               { href: '/revenue', icon: DollarSign, title: 'Revenue & payments', text: 'Payments, refunds, balances owed' },
+              { href: '/classes', icon: BookMarked, title: 'Class reports', text: 'One report per class, with its roster' },
               { href: '/reports', icon: FileBarChart2, title: 'Reports', text: 'Trends, comparisons and exports' },
               { href: '/browse/students', icon: Search, title: 'Find a student', text: 'By name or CampusCE number' },
               { href: '/programs', icon: Layers, title: 'Programs', text: 'CLA, microcertificates, CCFCS' },

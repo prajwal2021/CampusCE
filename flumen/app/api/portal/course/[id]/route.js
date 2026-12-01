@@ -11,7 +11,7 @@ export async function GET(request, { params }) {
     if (!Number.isSafeInteger(id)) return NextResponse.json({ error: 'Course not found' }, { status: 404 });
 
     const course = await q(
-      `SELECT c.id, c.name, c.course_code AS code, c.account_desc AS account,
+      `SELECT c.id, c.name, c.course_code AS code, c.sis_source_id AS sku, c.account_desc AS account,
               CASE c.workflow_state WHEN 'available' THEN 'Published' WHEN 'claimed' THEN 'Unpublished'
                    WHEN 'completed' THEN 'Concluded' ELSE c.workflow_state END AS status,
               c.created_at AS created, c.start_at, c.conclude_at, ${groupExpr('c')} AS program_key

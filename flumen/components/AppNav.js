@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import clsx from 'clsx';
 import {
-  Home, Users, UserMinus, DollarSign, FileBarChart2, Layers, BookOpen, GraduationCap, UserSquare2, LayoutList, ClipboardList, ListChecks, X,
+  Home, Users, UserMinus, DollarSign, FileBarChart2, BookMarked, Layers, BookOpen, GraduationCap, UserSquare2, LayoutList, ClipboardList, ListChecks, X,
 } from 'lucide-react';
 import ProfileMenu from '@/components/ProfileMenu';
 
@@ -21,6 +21,7 @@ const SECTIONS = [
       { href: '/drops', label: 'Drops & retention', icon: UserMinus },
       { href: '/revenue', label: 'Revenue & payments', icon: DollarSign },
       { href: '/reports', label: 'Reports', icon: FileBarChart2 },
+      { href: '/classes', label: 'Class reports', icon: BookMarked },
       { href: '/programs', label: 'Programs', icon: Layers, also: ['/group'] },
     ],
   },

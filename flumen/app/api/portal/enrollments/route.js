@@ -49,7 +49,9 @@ export async function GET(request) {
     const toP = tp.add(f.to);
     const inRange = col => `(${fromP}::date IS NULL OR ${col} >= ${fromP}::date) AND (${toP}::date IS NULL OR ${col} < ${toP}::date + 1)`;
     const trendSql = `
-      WITH base AS (SELECT r.registered_at, r.completed_at, r.dropped_at, r.state FROM ${REG} WHERE ${tWhere}),
+      WITH base AS (SELECT r.student_key, r.registered_at, r.completed_at, r.dropped_at, r.state FROM ${REG} WHERE ${tWhere}),
+      firsts AS (SELECT student_key, min(registered_at) AS first_at FROM base GROUP BY 1),
+      ns AS (SELECT date_trunc(${g}, first_at) AS p, count(*) AS c FROM firsts WHERE ${inRange('first_at')} GROUP BY 1),
       bounds AS (SELECT date_trunc(${g}, coalesce(${fromP}::date, min(registered_at))) AS lo,
                         date_trunc(${g}, coalesce(${toP}::date, greatest(max(registered_at), max(completed_at)))) AS hi FROM base),
       periods AS (SELECT generate_series(lo, hi, ('1 ' || ${g})::interval) AS p FROM bounds WHERE lo IS NOT NULL LIMIT 1000),
@@ -57,9 +59,10 @@ export async function GET(request) {
       d AS (SELECT date_trunc(${g}, completed_at) AS p, count(*) AS c FROM base WHERE state = 'Completed' AND completed_at IS NOT NULL AND ${inRange('completed_at')} GROUP BY 1),
       x AS (SELECT date_trunc(${g}, dropped_at) AS p, count(*) AS c FROM base WHERE state = 'Dropped' AND ${inRange('dropped_at')} GROUP BY 1),
       cum0 AS (SELECT count(*) AS c FROM base WHERE ${fromP}::date IS NOT NULL AND registered_at < ${fromP}::date)
-      SELECT periods.p AS period, coalesce(n.c, 0)::int AS enrollments, coalesce(d.c, 0)::int AS completions, coalesce(x.c, 0)::int AS drops,
+      SELECT periods.p AS period, coalesce(n.c, 0)::int AS enrollments, coalesce(ns.c, 0)::int AS new_students,
+             coalesce(d.c, 0)::int AS completions, coalesce(x.c, 0)::int AS drops,
              ((SELECT c FROM cum0) + sum(coalesce(n.c, 0)) OVER (ORDER BY periods.p))::int AS cumulative
-      FROM periods LEFT JOIN n ON n.p = periods.p LEFT JOIN d ON d.p = periods.p LEFT JOIN x ON x.p = periods.p
+      FROM periods LEFT JOIN n ON n.p = periods.p LEFT JOIN ns ON ns.p = periods.p LEFT JOIN d ON d.p = periods.p LEFT JOIN x ON x.p = periods.p
       ORDER BY 1`;
 
     const bp = new Params();
