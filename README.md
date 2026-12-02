@@ -4,7 +4,10 @@ Pipeline that copies the ELEARNING_CampusCE database from the ADS SQL Server int
 database (CampusCE_ADS_DB) on tosmonline0003.
 
 - pull.ps1: runs on the laptop (off VPN). Reads ADS in throttled batches and writes gzipped CSV files.
-  Resumes from the last finished batch if it fails. Read-only against ADS.
+  Resumes from the last finished batch if it fails. Read-only against ADS. Only the canvas_* tables are pulled
+  (Canvas coursework: enrollments, submissions, scores, assignments, quizzes). The legacy Blackboard BB_* tables,
+  bb_courses_debug and sysdiagrams are skipped (-SkipPattern); their last copies on 0003 are left as they are.
+  Registrations, drops, completions and payments come from the CampusCE server instead (sync_campusce.py).
 - push.ps1: runs on the laptop (on VPN). Copies finished runs to 0003, updates the server's clone of this repo
   and runs loader.py in the campusce-etl container.
 - loader.py: merges each table into Postgres, one transaction per table. Tables with a primary key are upserted

@@ -19,6 +19,9 @@ param(
     [int]$PauseMs      = 1500,
     [int]$MaxRetries   = 5,
     [string[]]$OnlyTables,                       # optional: restrict to these tables (testing)
+    # Not pulled: legacy Blackboard tables (BB_*), a debug copy and SQL Server's diagram table. Flumen reads none of them;
+    # registrations, drops and payments come from the CampusCE server (sync_campusce.py). ADS is only for Canvas coursework.
+    [string]$SkipPattern = '^(?i)(bb_.*|sysdiagrams)$',
     [string[]]$OnceTables = @('BB_CCFC_UniqueUsers_20220523'),   # pulled a single time, never re-synced
     [int]$MaxBatchesPerTable = 0,                # 0 = unlimited; >0 only for smoke tests
     [double]$MinHours  = 0                       # >0: skip unless this long has passed since the last finished run (used by the scheduler)
@@ -181,13 +184,14 @@ $r = $cmd.ExecuteReader()
 while ($r.Read()) { $tables["$($r['sch']).$($r['tbl'])"].pk += $r['col'] }
 $r.Close()
 $conn.Close()
-Log "Discovered $($tables.Count) tables."
+Log "Discovered $($tables.Count) tables; skipping $(@($tables.Values | Where-Object { $SkipPattern -and $_.table -match $SkipPattern }).Count) that Flumen does not use."
 
 # ---- pull each table ----
 $failed = @()
 foreach ($key in $tables.Keys) {
     $t = $tables[$key]
     if ($OnlyTables -and ($t.table -notin $OnlyTables)) { continue }
+    if ($SkipPattern -and $t.table -match $SkipPattern) { continue }
     if ($t.table -in $OnceTables -and $t.table -in $onceDone) { Log "Skip $key (one-time table already pulled)"; continue }
 
     $stateFile = Join-Path $runDir "state\$($t.table).json"
@@ -270,6 +274,7 @@ $allDone = $true; $manifestTables = @()
 foreach ($key in $tables.Keys) {
     $t = $tables[$key]
     if ($OnlyTables -and ($t.table -notin $OnlyTables)) { continue }
+    if ($SkipPattern -and $t.table -match $SkipPattern) { continue }
     if ($t.table -in $OnceTables -and $t.table -in $onceDone) { continue }
     $sf = Join-Path $runDir "state\$($t.table).json"
     $st = if (Test-Path $sf) { Get-Content $sf -Raw | ConvertFrom-Json } else { $null }
