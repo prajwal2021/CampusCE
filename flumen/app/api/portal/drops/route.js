@@ -45,7 +45,7 @@ export async function GET(request) {
     const np = new Params();
     const notCountedSql = `
       SELECT count(*) FILTER (WHERE r.switched)::int AS switched, count(*) FILTER (WHERE r.never_paid)::int AS never_paid
-      FROM ${REG} WHERE ${regWhere(f, np, { counted: false, on: 'r.dropped_at' })} AND (r.switched OR r.never_paid)`;
+      FROM ${REG} WHERE ${regWhere(f, np, { counted: false })} AND (r.switched OR r.never_paid)`;
 
     // Drops by the day / week / month they happened (drop date in range)
     const tp = new Params();
@@ -173,12 +173,12 @@ export async function GET(request) {
       by_unit: byUnit.rows.filter(r => r.enrollments + r.test_enrollments > 0).map(withRate),
       by_course: byCourse.rows.map(withRate),
       by_staff: byStaff.rows,
-      time_to_drop: [['Same day', s.t0], ['1–7 days', s.t1], ['8–30 days', s.t2], ['31–90 days', s.t3], ['Over 90 days', s.t4]]
-        .map(([label, value]) => ({ label, value: value || 0 })),
+      time_to_drop: [['t0', 'Same day', s.t0], ['t1', '1–7 days', s.t1], ['t2', '8–30 days', s.t2], ['t3', '31–90 days', s.t3], ['t4', 'Over 90 days', s.t4]]
+        .map(([key, label, value]) => ({ key, label, value: value || 0 })),
       engagement: [['Never opened the course', s.never], ['Opened, turned nothing in', s.looked], ['Turned in some work', s.worked], ['Not linked to Canvas', s.no_canvas]]
         .map(([label, value]) => ({ label, value: value || 0 })),
       records: records.rows,
-      excluded: { users: ex.users.length, enrollments: ex.enrollments.length + ex.registrations.length },
+      excluded: { users: ex.users.length + ex.students.length, enrollments: ex.enrollments.length + ex.registrations.length },
       courses: courses.rows,
       programs: Object.entries(GROUPS).map(([key, gr]) => ({ key, label: gr.label })),
     });

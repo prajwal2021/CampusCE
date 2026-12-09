@@ -10,6 +10,7 @@ import { ReportRegistry, useRegistry, ReportCard, TrendChart, Bars, ShareBars, K
 import { Segmented } from '@/components/filters';
 import { useChartColors } from '@/components/theme';
 import { downloadExcel, downloadPDF } from '@/lib/export';
+import { useWho } from '@/components/who';
 
 const pct = v => (v === null || v === undefined ? '—' : `${v}%`);
 const money = v => (v === null || v === undefined ? '—' : `$${Math.round(v).toLocaleString('en-US')}`);
@@ -41,6 +42,8 @@ function Report() {
   const [tests, setTests] = useState(false);
   const [trendView, setTrendView] = useState('flow');
   const { data: d, error, loading } = useFetch(`/portal/class?sku=${encodeURIComponent(sku)}&grain=${grain}${tests ? '&tests=include' : ''}`);
+  const [whoEl, who] = useWho(tests ? 'tests=include' : '');
+  const whoHere = (title, kind) => who(`${title}: ${d?.section?.title || d?.course?.name || sku}`, { kind, sku });
   const c = useChartColors();
 
   if (error) return <PageShell><ErrorBox message={error} /></PageShell>;
@@ -82,10 +85,10 @@ function Report() {
 
       <div className={clsx('space-y-6', loading && 'opacity-60 transition-opacity')}>
         <div className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
-          <Kpi label="Enrollments" icon={Users} value={fmtNum(k.enrollments)} sub={`${fmtNum(k.students)} students${k.waitlisted ? ` · ${fmtNum(k.waitlisted)} waitlisted` : ''}`} />
-          <Kpi label="In progress" icon={PlayCircle} value={fmtNum(k.active)} sub={`${fmtNum(k.in_canvas)} linked to Canvas`} />
-          <Kpi label="Completed" icon={CheckCircle2} value={fmtNum(k.completed)} sub={`${pct(k.completion_rate)} of enrollments`} />
-          <Kpi label="Dropped" icon={UserMinus} value={fmtNum(k.dropped)} sub={`Drop rate ${pct(k.drop_rate)}${k.refunded ? ` · ${fmtNum(k.refunded)} refunded` : ''}`} />
+          <Kpi label="Enrollments" icon={Users} onClick={() => whoHere('Enrolled', 'enrolled')} value={fmtNum(k.enrollments)} sub={`${fmtNum(k.students)} students${k.waitlisted ? ` · ${fmtNum(k.waitlisted)} waitlisted` : ''}`} />
+          <Kpi label="In progress" icon={PlayCircle} onClick={() => whoHere('In progress', 'active')} value={fmtNum(k.active)} sub={`${fmtNum(k.in_canvas)} linked to Canvas`} />
+          <Kpi label="Completed" icon={CheckCircle2} onClick={() => whoHere('Completed', 'completed')} value={fmtNum(k.completed)} sub={`${pct(k.completion_rate)} of enrollments`} />
+          <Kpi label="Dropped" icon={UserMinus} onClick={() => whoHere('Dropped', 'dropped')} value={fmtNum(k.dropped)} sub={`Drop rate ${pct(k.drop_rate)}${k.refunded ? ` · ${fmtNum(k.refunded)} refunded` : ''}`} />
           <Kpi label="Avg Canvas progress" icon={TrendingUp} value={pct(k.avg_progress)} sub={`${fmtNum(k.finished_all)} finished every assignment`} />
           <Kpi label="Registration value" icon={Wallet} value={money(k.value)} sub={k.owing ? `${fmtNum(k.owing)} still owe a balance` : `${money(k.dropped_value)} dropped`} />
         </div>
@@ -144,6 +147,7 @@ function Report() {
           dropped; waitlisted and unpaid ones are listed in the roster but not counted. Progress, grades in Canvas and activity come from the Canvas course.
         </p>
       </div>
+      {whoEl}
     </PageShell>
   );
 }

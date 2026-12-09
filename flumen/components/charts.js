@@ -151,7 +151,10 @@ export function DataTable({ table, max = 400 }) {
               {table.columns.map(c => {
                 const v = c.fmt ? c.fmt(r[c.key], r) : r[c.key];
                 return <td key={c.key} className={clsx('px-3 py-2 border-b border-surface-3 text-zinc-300', c.num && 'text-right tabular-nums')}>
-                  {c.link && r[c.link.key] ? <Link href={c.link.href(r)} className="font-medium text-zinc-100 hover:text-accent">{v}</Link> : (v ?? '—')}
+                  {c.onClick && r[c.key] ? (
+                    <button type="button" onClick={() => c.onClick(r)} title="Show who"
+                      className="tabular-nums underline decoration-dotted decoration-zinc-500 underline-offset-4 hover:text-accent hover:decoration-accent">{v}</button>
+                  ) : c.link && r[c.link.key] ? <Link href={c.link.href(r)} className="font-medium text-zinc-100 hover:text-accent">{v}</Link> : (v ?? '—')}
                 </td>;
               })}
             </tr>
@@ -210,13 +213,15 @@ function UnderTick({ x, y, payload, fill, perLine = 14 }) {
 const legendStyle = c => ({ fontSize: 12, color: c.muted, paddingTop: 8 });
 
 /** Time series. series: [{ key, label, slot?, color? }]; kind: 'area' | 'line' | 'bar'. */
-export function TrendChart({ data, series, grain = 'month', kind: wanted = 'area', height = 280, stacked = false, valueFmt }) {
+export function TrendChart({ data, series, grain = 'month', kind: wanted = 'area', height = 280, stacked = false, valueFmt, onClick }) {
   const c = useChartColors();
   if (!data?.length) return <Empty />;
   // a line through two or three points reads as a cliff; columns are honest for short histories
   const kind = data.length <= 6 ? 'bar' : wanted;
   const color = i => series[i].color || c.series[series[i].slot ?? i];
-  const common = { data, margin: { top: 10, right: 12, left: -8, bottom: 0 } };
+  // onClick(row): the period the user clicked (e.g. to list who is behind that bar)
+  const common = { data, margin: { top: 10, right: 12, left: -8, bottom: 0 },
+    ...(onClick ? { onClick: e => e?.activePayload?.[0]?.payload && onClick(e.activePayload[0].payload), style: { cursor: 'pointer' } } : {}) };
   const x = <XAxis dataKey="period" tickFormatter={v => fmtPeriod(v, grain)} {...axis(c)} minTickGap={24} />;
   const y = <YAxis {...axis(c)} allowDecimals={false} width={48} tickFormatter={valueFmt || fmtN} />;
   const grid = <CartesianGrid stroke={c.grid} vertical={false} />;
@@ -266,6 +271,8 @@ export function Bars({ data, category = 'label', series, horizontal = false, sta
   return (
     <ResponsiveContainer width="100%" height={h}>
       <BarChart data={data} layout={horizontal ? 'vertical' : 'horizontal'} barGap={2} barCategoryGap={horizontal ? '22%' : '28%'}
+        onClick={onClick ? e => e?.activePayload?.[0]?.payload && onClick(e.activePayload[0].payload) : undefined}
+        style={onClick ? { cursor: 'pointer' } : undefined}
         margin={{ top: 10, right: labels ? 40 : 12, left: horizontal ? 4 : -8, bottom: 0 }}>
         <CartesianGrid stroke={c.grid} horizontal={!horizontal} vertical={horizontal} />
         {horizontal ? (<>
@@ -280,7 +287,7 @@ export function Bars({ data, category = 'label', series, horizontal = false, sta
         {series.map((s, i) => (
           <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color || c.series[s.slot ?? i]} stackId={stacked ? 'a' : undefined}
             radius={stacked && i < series.length - 1 ? 0 : horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]} maxBarSize={horizontal ? 22 : 44}
-            stroke={c.surface} strokeWidth={stacked ? 1 : 0} onClick={onClick} cursor={onClick ? 'pointer' : undefined}>
+            stroke={c.surface} strokeWidth={stacked ? 1 : 0}>
             {labels && !stacked && <LabelList dataKey={s.key} position={horizontal ? 'right' : 'top'} formatter={valueFmt || fmtN} style={{ fill: c.muted, fontSize: 11 }} />}
             {s.cellColors && data.map((d, di) => <Cell key={di} fill={s.cellColors(d, di, c)} />)}
           </Bar>
@@ -328,7 +335,7 @@ export function Delta({ cur, prev, invert = false, suffix = 'vs previous period'
 }
 
 /** Headline number card. */
-export function Kpi({ label, value, sub, icon: Icon, delta, spark, href }) {
+export function Kpi({ label, value, sub, icon: Icon, delta, spark, href, onClick }) {
   const body = (
     <>
       <div className="flex items-center justify-between gap-2">
@@ -342,6 +349,13 @@ export function Kpi({ label, value, sub, icon: Icon, delta, spark, href }) {
     </>
   );
   const cls = 'card-sm block transition-all';
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} title="Show who" className={clsx(cls, 'text-left w-full hover:border-accent/50 hover:shadow-pop hover:-translate-y-0.5')}>
+        {body}
+      </button>
+    );
+  }
   return href
     ? <Link href={href} className={clsx(cls, 'hover:border-accent/50 hover:shadow-pop hover:-translate-y-0.5')}>{body}</Link>
     : <div className={cls}>{body}</div>;

@@ -9,6 +9,7 @@ import { FilterBar, useFilters, describe, Segmented, GRAIN_LABEL } from '@/compo
 import { useChartColors } from '@/components/theme';
 import ListTable from '@/components/ListTable';
 import { downloadExcel, downloadPDF } from '@/lib/export';
+import { useWho } from '@/components/who';
 
 const pct = v => (v === null || v === undefined ? '—' : `${v}%`);
 
@@ -23,6 +24,16 @@ function ExportAll({ title, filters, dataAsOf }) {
 
 function Dashboard() {
   const { f, set, query, scope } = useFilters();
+  const [whoEl, who] = useWho(query);
+  // numbers in the breakdown tables open the list of who they count
+  const whoCols = (filt) => [
+    { key: 'enrollments', label: 'Enrollments', num: true, onClick: r => who(`Enrolled: ${r.label || r.name}`, { kind: 'enrolled', ...filt(r) }) },
+    { key: 'students', label: 'Students', num: true },
+    { key: 'active', label: 'In progress', num: true, onClick: r => who(`In progress: ${r.label || r.name}`, { kind: 'active', ...filt(r) }) },
+    { key: 'completed', label: 'Completed', num: true, onClick: r => who(`Completed: ${r.label || r.name}`, { kind: 'completed', ...filt(r) }) },
+    { key: 'dropped', label: 'Dropped', num: true, onClick: r => who(`Dropped: ${r.label || r.name}`, { kind: 'dropped', ...filt(r) }) },
+    { key: 'revenue', label: 'Registration value', num: true, fmt: money },
+  ];
   const { data: d, error, loading } = useFetch(`/portal/enrollments?${query}`);
   const c = useChartColors();
   const [trendKind, setTrendKind] = useState('area');
@@ -54,12 +65,12 @@ function Dashboard() {
 
       <div className={loading ? 'opacity-60 transition-opacity space-y-6' : 'space-y-6'}>
         <div className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
-          <Kpi label="Enrollments" icon={Users} value={fmtNum(k.enrollments)} delta={cmp && <Delta cur={k.enrollments} prev={p.enrollments} suffix={cmp} />} sub={`${fmtNum(k.courses)} courses`} />
+          <Kpi label="Enrollments" icon={Users} value={fmtNum(k.enrollments)} onClick={() => who('Enrollments', { kind: 'enrolled' })} delta={cmp && <Delta cur={k.enrollments} prev={p.enrollments} suffix={cmp} />} sub={`${fmtNum(k.courses)} courses`} />
           <Kpi label="Unique students" icon={GraduationCap} value={fmtNum(k.students)} delta={cmp && <Delta cur={k.students} prev={p.students} suffix={cmp} />}
             sub={k.students ? `${(k.enrollments / k.students).toFixed(1)} enrollments per student` : null} />
-          <Kpi label="In progress" icon={PlayCircle} value={fmtNum(k.active)} sub={`${k.enrollments ? `${Math.round((100 * k.active) / k.enrollments)}% of enrollments` : ''}${k.waitlisted || k.not_paid ? ` · ${fmtNum(k.waitlisted)} waitlisted, ${fmtNum(k.not_paid)} unpaid not counted` : ''}`} />
-          <Kpi label="Completed" icon={CheckCircle2} value={fmtNum(k.completed)} sub={`${pct(k.completion_rate)} of enrollments · ${fmtNum(k.finished_all)} finished every Canvas assignment`} />
-          <Kpi label="Dropped" icon={UserMinus} href="/drops" value={fmtNum(k.dropped)} delta={cmp && <Delta cur={k.dropped} prev={p.dropped} invert suffix={cmp} />} sub={`Drop rate ${pct(k.drop_rate)} · ${fmtNum(k.refunded)} refunded`} />
+          <Kpi label="In progress" icon={PlayCircle} value={fmtNum(k.active)} onClick={() => who('In progress', { kind: 'active' })} sub={`${k.enrollments ? `${Math.round((100 * k.active) / k.enrollments)}% of enrollments` : ''}${k.waitlisted || k.not_paid ? ` · ${fmtNum(k.waitlisted)} waitlisted, ${fmtNum(k.not_paid)} unpaid not counted` : ''}`} />
+          <Kpi label="Completed" icon={CheckCircle2} value={fmtNum(k.completed)} onClick={() => who('Completed', { kind: 'completed' })} sub={`${pct(k.completion_rate)} of enrollments · ${fmtNum(k.finished_all)} finished every Canvas assignment`} />
+          <Kpi label="Dropped" icon={UserMinus} onClick={() => who('Drops', { kind: 'dropped' })} value={fmtNum(k.dropped)} delta={cmp && <Delta cur={k.dropped} prev={p.dropped} invert suffix={cmp} />} sub={`Drop rate ${pct(k.drop_rate)} · ${fmtNum(k.refunded)} refunded`} />
           <Kpi label="Avg assignment progress" icon={TrendingUp} value={pct(k.avg_progress)} sub={`Canvas, ${fmtNum(k.canvas_linked)} linked enrollments`} />
         </div>
 
@@ -77,7 +88,7 @@ function Dashboard() {
 
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           <ReportCard className="xl:col-span-2" title="By program" subtitle="Enrollments and completions in each program" filters={label} dataAsOf={d.data_as_of}
-            table={{ columns: [{ key: 'label', label: 'Program' }, { key: 'enrollments', label: 'Enrollments', num: true }, { key: 'students', label: 'Students', num: true }, { key: 'active', label: 'In progress', num: true }, { key: 'completed', label: 'Completed', num: true }, { key: 'dropped', label: 'Dropped', num: true }, { key: 'revenue', label: 'Registration value', num: true, fmt: money }], rows: d.by_program }}>
+            table={{ columns: [{ key: 'label', label: 'Program' }, ...whoCols(r => ({ prog: r.key }))], rows: d.by_program }}>
             <Bars data={d.by_program} horizontal catWidth={210} labels
               series={[{ key: 'enrollments', label: 'Enrollments' }, { key: 'completed', label: 'Completed' }]}
               onClick={x => { const key = x?.payload?.key || x?.key; if (key) set({ group: key }); }} />
@@ -90,7 +101,7 @@ function Dashboard() {
 
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           <ReportCard className="xl:col-span-2" title="By CampusCE unit" subtitle="The administrative unit each section belongs to in CampusCE" filters={label} dataAsOf={d.data_as_of}
-            table={{ columns: [{ key: 'label', label: 'Unit' }, { key: 'enrollments', label: 'Enrollments', num: true }, { key: 'students', label: 'Students', num: true }, { key: 'active', label: 'In progress', num: true }, { key: 'completed', label: 'Completed', num: true }, { key: 'dropped', label: 'Dropped', num: true }, { key: 'revenue', label: 'Registration value', num: true, fmt: money }], rows: d.by_unit }}>
+            table={{ columns: [{ key: 'label', label: 'Unit' }, ...whoCols(r => ({ unit: r.label }))], rows: d.by_unit }}>
             <Bars data={d.by_unit} horizontal catWidth={260} labels
               series={[{ key: 'enrollments', label: 'Enrollments' }, { key: 'completed', label: 'Completed' }]} />
           </ReportCard>
@@ -101,7 +112,7 @@ function Dashboard() {
         </div>
 
         <ReportCard title="By term" subtitle="The 12 most recent CampusCE terms" filters={label} dataAsOf={d.data_as_of}
-          table={{ columns: [{ key: 'label', label: 'Term' }, { key: 'enrollments', label: 'Enrollments', num: true }, { key: 'students', label: 'Students', num: true }, { key: 'active', label: 'In progress', num: true }, { key: 'completed', label: 'Completed', num: true }, { key: 'dropped', label: 'Dropped', num: true }, { key: 'revenue', label: 'Registration value', num: true, fmt: money }], rows: d.by_term }}>
+          table={{ columns: [{ key: 'label', label: 'Term' }, ...whoCols(r => ({ term: r.label }))], rows: d.by_term }}>
           <Bars data={d.by_term} labels height={300} stacked
             series={[{ key: 'completed', label: 'Completed', slot: 2 }, { key: 'active', label: 'In progress', slot: 1 }, { key: 'dropped', label: 'Dropped', slot: 0 }]} />
         </ReportCard>
@@ -121,8 +132,7 @@ function Dashboard() {
         <ReportCard title="Top courses" subtitle="The 15 courses (SKUs) with the most registrations" filters={label} dataAsOf={d.data_as_of}
           table={{ columns: [
             { key: 'name', label: 'Course', link: { key: 'id', href: r => `/course/${r.id}` } }, { key: 'sku', label: 'SKU' },
-            { key: 'enrollments', label: 'Enrollments', num: true }, { key: 'active', label: 'In progress', num: true },
-            { key: 'completed', label: 'Completed', num: true }, { key: 'dropped', label: 'Dropped', num: true },
+            ...whoCols(r => ({ sku: r.sku })).filter(c => !['students', 'revenue'].includes(c.key)),
             { key: 'finished_all', label: 'Finished all', num: true }, { key: 'finished_rate', label: 'Finished %', num: true, fmt: v => (v === null ? '' : `${v}%`) },
             { key: 'completion_rate', label: 'Completed %', num: true, fmt: v => (v === null ? '' : `${v}%`) },
             { key: 'revenue', label: 'Registration value', num: true, fmt: money },
@@ -143,6 +153,7 @@ function Dashboard() {
 
         {d.data_as_of && <p className="text-xs text-zinc-500">CampusCE data as of {fmtDateTime(d.data_as_of)} CST (synced every 5 minutes). Enrollments are CampusCE registrations that are registered or dropped; waitlisted and unpaid ones are not counted. Completed means CampusCE has a completion date or grade; a drop is a registration CampusCE marks dropped. Progress and activity come from Canvas.</p>}
       </div>
+      {whoEl}
     </PageShell>
   );
 }

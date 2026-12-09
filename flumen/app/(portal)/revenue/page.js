@@ -28,6 +28,11 @@ function Dashboard() {
   const { data: d, error, loading } = useFetch(`/portal/revenue?${query}`);
   const c = useChartColors();
   const [trendMetric, setTrendMetric] = useState('flow');
+  const [ledgerKind, setLedgerKind] = useState('all');
+  const showLedger = kind => {
+    setLedgerKind(kind);
+    document.getElementById('payments-ledger')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   const label = describe(f, { programs: d?.programs || [], courses: d?.courses || [], scope });
 
   const header = (
@@ -48,12 +53,12 @@ function Dashboard() {
       <FilterBar f={f} set={set} programs={d.programs} courses={d.courses} />
       <div className={clsx('space-y-6', loading && 'opacity-60 transition-opacity')}>
         <div className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
-          <Kpi label="Payments received" icon={DollarSign} value={money(k.received)} sub={`${fmtNum(k.payments)} payments · ${fmtNum(k.orders_paid)} orders`} />
-          <Kpi label="Refunded" icon={RotateCcw} value={money(k.refunded)} sub={`${fmtNum(k.refunds)} refunds · net ${money(k.net)}`} />
+          <Kpi label="Payments received" icon={DollarSign} onClick={() => showLedger('Real payment')} value={money(k.received)} sub={`${fmtNum(k.payments)} payments · ${fmtNum(k.orders_paid)} orders`} />
+          <Kpi label="Refunded" icon={RotateCcw} onClick={() => showLedger('Refunded')} value={money(k.refunded)} sub={`${fmtNum(k.refunds)} refunds · net ${money(k.net)}`} />
           <Kpi label="Average order" icon={Receipt} value={money(k.avg_order)} sub="Payments received per paid order" />
           <Kpi label="Registration value" icon={Wallet} value={money(k.registration_value)} sub={`${fmtNum(k.registrations)} registrations · ${money(k.dropped_value)} dropped`} />
           <Kpi label="Still owed" icon={AlertCircle} value={money(k.owed)} sub={`${fmtNum(k.owed_registrations)} registrations on ${fmtNum(k.owed_orders)} orders`} />
-          <Kpi label="Waived" icon={Gift} value={money(k.waived)} sub={`${money(k.voided)} voided payments`} />
+          <Kpi label="Waived" icon={Gift} onClick={() => showLedger('Waived (no money)')} value={money(k.waived)} sub={`${money(k.voided)} voided payments`} />
         </div>
 
         <ReportCard title="Payments over time" filters={label} dataAsOf={d.data_as_of}
@@ -93,7 +98,7 @@ function Dashboard() {
 
         <ReportCard title="Top courses by value" subtitle="The 20 SKUs with the highest registration value in the date range" filters={label} dataAsOf={d.data_as_of}
           table={{ columns: [
-            { key: 'name', label: 'Course', link: { key: 'id', href: r => (r.id ? `/course/${r.id}` : null) } }, { key: 'sku', label: 'SKU' }, { key: 'unit', label: 'Unit' },
+            { key: 'name', label: 'Course', link: { key: 'sku', href: r => `/classes/${encodeURIComponent(r.sku)}` } }, { key: 'sku', label: 'SKU' }, { key: 'unit', label: 'Unit' },
             { key: 'registrations', label: 'Registrations', num: true }, { key: 'dropped', label: 'Dropped', num: true }, { key: 'refunded', label: 'Refunded', num: true },
             { key: 'avg_price', label: 'Average price', num: true, fmt: moneyFmt }, { key: 'value', label: 'Value', num: true, fmt: moneyFmt },
           ], rows: d.by_sku }}>
@@ -108,7 +113,7 @@ function Dashboard() {
           <Unpaid d={d} label={label} />
         </div>
 
-        <Ledger d={d} label={label} />
+        <Ledger d={d} label={label} kind={ledgerKind} setKind={setLedgerKind} />
 
         <Sections d={d} label={label} />
 
@@ -130,44 +135,44 @@ const KIND_TONE = {
 };
 
 /** Every payment in the date range, test accounts included, labelled so anyone can see which money is real and who paid it. */
-function Ledger({ d, label }) {
+function Ledger({ d, label, kind, setKind }) {
   const c = useChartColors();
-  const [kind, setKind] = useState('all');
   const [term, setTerm] = useState('');
   const rows = useMemo(() => {
     const t = term.trim().toLowerCase();
     return (d.ledger || []).filter(r => (kind === 'all' || r.kind === kind)
-      && (!t || [r.payer, r.payer_company, r.students, r.ce_numbers, r.classes, r.order_number, r.pay_type].some(v => v && String(v).toLowerCase().includes(t))));
+      && (!t || [r.payer, r.payer_company, r.students, r.ce_numbers, r.classes, r.skus, r.order_number, r.pay_type].some(v => v && String(v).toLowerCase().includes(t))));
   }, [d.ledger, kind, term]);
   const table = {
     columns: [
       { key: 'at', label: 'Date', fmt: v => (v ? fmtDate(v) : '') }, { key: 'kind', label: 'Real or not' }, { key: 'amount', label: 'Amount', num: true, fmt: moneyFmt },
       { key: 'payer', label: 'Paid by' }, { key: 'payer_company', label: 'Company' }, { key: 'pay_type', label: 'Paid with' }, { key: 'status', label: 'CampusCE status' },
-      { key: 'students', label: 'Student(s)' }, { key: 'ce_numbers', label: 'CampusCE #' }, { key: 'classes', label: 'Class(es)' }, { key: 'unit', label: 'Unit' },
+      { key: 'students', label: 'Student(s)' }, { key: 'ce_numbers', label: 'CampusCE #' }, { key: 'classes', label: 'Class(es)' }, { key: 'skus', label: 'SKU(s)' }, { key: 'unit', label: 'Unit' },
       { key: 'order_number', label: 'Order' },
     ],
     rows,
   };
   const kinds = d.by_kind || [];
-  return (
+  return (<>
+    <div id="payments-ledger" className="scroll-mt-4" />
     <ReportCard title="Every payment: real or not, and who paid" filters={label} dataAsOf={d.data_as_of} table={table}
       subtitle="Each CampusCE payment in the date range. Real payment = money actually received from a real student or payer. Waived moves no money; test-account payments are staff testing the store; refunded, void and pending are not money kept.">
       <div className="pt-2 pb-4"><ShareBars items={kinds} format={moneyFmt} colors={kinds.map(k => (k.label === 'Real payment' ? c.series[1] : k.label === 'Test account' ? c.series[0] : c.axis))} /></div>
       <div className="flex flex-wrap items-center gap-3 pb-3" data-no-export>
         <div className="relative flex-1 min-w-[220px]">
           <Search className="w-4 h-4 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
-          <input className="select pl-8 w-full" placeholder="Find a payer, student, class or order" value={term} onChange={e => setTerm(e.target.value)} />
+          <input className="select pl-8 w-full" placeholder="Find a payer, student, class, SKU or order" value={term} onChange={e => setTerm(e.target.value)} />
         </div>
         <Segmented value={kind} onChange={setKind} options={[{ value: 'all', label: 'All' }, ...kinds.map(k => ({ value: k.label, label: `${k.label} ${fmtNum(k.payments)}` }))]} />
       </div>
       <div className="table-scroll max-h-[460px] rounded-lg border border-surface-3">
         <table className="w-full text-sm">
           <thead><tr className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 text-left">
-            {['Date', 'Real or not', 'Paid by', 'Student / class', 'Paid with', 'Amount'].map(h => (
+            {['Date', 'Real or not', 'Paid by', 'Student', 'Course', 'Paid with', 'Amount'].map(h => (
               <th key={h} className={clsx('px-3 py-2 bg-surface-1 border-b border-surface-4 whitespace-nowrap sticky top-0', h === 'Amount' && 'text-right')}>{h}</th>))}
           </tr></thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={6} className="px-3 py-8 text-center text-zinc-500">No payments match.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={7} className="px-3 py-8 text-center text-zinc-500">No payments match.</td></tr>}
             {rows.slice(0, 400).map(r => (
               <tr key={r.id} className="hover:bg-surface-3/50 align-top">
                 <td className="px-3 py-2 border-b border-surface-3 whitespace-nowrap">{r.at ? fmtDate(r.at) : '—'}<div className="font-mono text-[11px] text-zinc-500">{r.order_number}</div></td>
@@ -178,9 +183,22 @@ function Ledger({ d, label }) {
                   <span className="font-medium text-zinc-100">{r.payer || '—'}</span>
                   {r.payer_company && <div className="text-xs text-zinc-500">{r.payer_company}</div>}
                 </td>
-                <td className="px-3 py-2 border-b border-surface-3 max-w-[340px]">
-                  <div className="truncate" title={r.students}>{r.students || '—'}{r.ce_numbers && <span className="ml-1.5 font-mono text-[11px] text-zinc-500">{r.ce_numbers}</span>}</div>
-                  <div className="truncate text-xs text-zinc-500" title={r.classes}>{r.classes}</div>
+                <td className="px-3 py-2 border-b border-surface-3 max-w-[220px]">
+                  <div className="truncate" title={r.students}>{r.students || '—'}</div>
+                  {r.ce_numbers && <div className="font-mono text-[11px] text-zinc-500 truncate">{r.ce_numbers}</div>}
+                </td>
+                <td className="px-3 py-2 border-b border-surface-3 max-w-[380px]">
+                  {(r.items || []).length === 0 && <span className="text-zinc-500">No registration on this order</span>}
+                  {(r.items || []).map((it, i) => (
+                    <div key={i} className={clsx(i > 0 && 'mt-1.5')}>
+                      {it.sku
+                        ? <Link href={`/classes/${encodeURIComponent(it.sku)}`} className="text-zinc-200 hover:text-accent block truncate" title={it.name}>{it.name}</Link>
+                        : <span className="block truncate" title={it.name}>{it.name}</span>}
+                      <div className="text-[11px] text-zinc-500 truncate">
+                        {[it.sku, it.term, it.status, it.amount !== null && it.amount !== undefined ? money(it.amount) : null, (r.items.length > 1 && it.student) ? it.student : null].filter(Boolean).join(' · ')}
+                      </div>
+                    </div>
+                  ))}
                 </td>
                 <td className="px-3 py-2 border-b border-surface-3 whitespace-nowrap">{r.pay_type || '—'}{r.status !== 'Paid' && <div className="text-xs text-zinc-500">{r.status}</div>}</td>
                 <td className="px-3 py-2 border-b border-surface-3 text-right tabular-nums">{money(r.amount)}</td>
@@ -191,7 +209,7 @@ function Ledger({ d, label }) {
       </div>
       {rows.length > 400 && <p className="pt-2 text-xs text-zinc-500">Showing 400 of {fmtNum(rows.length)}; search or export for the rest.</p>}
     </ReportCard>
-  );
+  </>);
 }
 
 function Unpaid({ d, label }) {

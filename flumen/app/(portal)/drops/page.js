@@ -13,6 +13,7 @@ import { FilterBar, useFilters, describe, Segmented, GRAIN_LABEL } from '@/compo
 import { useChartColors } from '@/components/theme';
 import { downloadExcel, downloadPDF } from '@/lib/export';
 import { get, post } from '@/lib/api';
+import { useWho } from '@/components/who';
 
 const TABS = [
   { key: 'overview', label: 'Overview', icon: BarChart3 },
@@ -99,7 +100,7 @@ function Dashboard() {
             <div className={clsx('space-y-6', loading && 'opacity-60 transition-opacity')}>
               <TestBanner d={d} f={f} set={set} goTests={() => setTab('tests')} />
               {tab.key === 'overview'
-                ? <Overview d={d} f={f} label={label} />
+                ? <Overview d={d} f={f} label={label} query={query} />
                 : <Records d={d} f={f} label={label} onChanged={refresh} />}
               {d.data_as_of && (
                 <p className="text-xs text-zinc-500">
@@ -144,9 +145,12 @@ function TestBanner({ d, f, set, goTests }) {
   );
 }
 
-function Overview({ d, f, label }) {
+function Overview({ d, f, label, query }) {
   const c = useChartColors();
   const k = d.kpis;
+  const [whoEl, who] = useWho(query);
+  const drops = (title, params) => who(title, { kind: 'dropped', ...params });
+  const period = r => fmtPeriod(r.period, f.grain, true);
   const [showTests, setShowTests] = useState(true);
   const grainName = GRAIN_LABEL[f.grain].toLowerCase();
   const periodCol = { key: 'period', label: 'Period', fmt: v => fmtPeriod(v, f.grain, true) };
@@ -155,15 +159,15 @@ function Overview({ d, f, label }) {
 
   return (<>
     <div className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
-      <Kpi label="Drops" icon={UserMinus} value={fmtNum(k.shown.dropped)}
+      <Kpi label="Drops" icon={UserMinus} value={fmtNum(k.shown.dropped)} onClick={() => drops('Drops')}
         sub={`${fmtNum(k.before_start)} before the class started · ${fmtNum(k.free_dropped)} in no-cost classes`} />
       <Kpi label="Drop rate" icon={Percent} value={pct(k.shown.drop_rate)}
         sub={f.tests ? `${pct(k.drop_rate)} without test enrollments` : (k.test_enrollments ? `${pct(k.drop_rate_with_tests)} if tests were counted` : 'No test enrollments in these filters')} />
-      <Kpi label="Retention" icon={ShieldCheck} value={pct(k.retention_rate)} sub={`${fmtNum(k.active)} in progress · ${fmtNum(k.completed)} completed`} />
-      <Kpi label="Not counted as drops" icon={FlaskConical} value={fmtNum((k.test_dropped || 0) + (k.switched || 0) + (k.never_paid || 0))}
+      <Kpi label="Retention" icon={ShieldCheck} value={pct(k.retention_rate)} onClick={() => who('Enrollments', { kind: 'enrolled' })} sub={`${fmtNum(k.active)} in progress · ${fmtNum(k.completed)} completed`} />
+      <Kpi label="Not counted as drops" icon={FlaskConical} onClick={() => who('Dropped in CampusCE but not counted as drops', { kind: 'not_counted' })} value={fmtNum((k.test_dropped || 0) + (k.switched || 0) + (k.never_paid || 0))}
         sub={`${fmtNum(k.test_dropped)} test · ${fmtNum(k.switched)} switched to another registration of the class · ${fmtNum(k.never_paid)} never paid`} />
       <Kpi label="Median time to drop" icon={Timer} value={k.median_days === null ? '—' : `${k.median_days} d`} sub="From enrolling to being dropped" />
-      <Kpi label="Refunded" icon={RotateCcw} value={fmtNum(k.refunded)} sub={`${fmtNum(k.students_dropped)} students dropped · ${fmtNum(k.still_in_canvas)} still active in Canvas`} />
+      <Kpi label="Refunded" icon={RotateCcw} value={fmtNum(k.refunded)} onClick={() => who('Dropped and refunded', { kind: 'refunded' })} sub={`${fmtNum(k.students_dropped)} students dropped · ${fmtNum(k.still_in_canvas)} still active in Canvas`} />
     </div>
 
     <ReportCard title="Drops over time" filters={label} dataAsOf={d.data_as_of}
@@ -171,8 +175,11 @@ function Overview({ d, f, label }) {
       right={hasTestDrops && <div className="hidden md:flex" data-no-export>
         <Segmented value={showTests ? 'y' : 'n'} onChange={v => setShowTests(v === 'y')} options={[{ value: 'y', label: 'Show test drops' }, { value: 'n', label: 'Real only' }]} />
       </div>}
-      table={{ columns: [periodCol, { key: 'drops', label: 'Drops', num: true }, { key: 'test_drops', label: 'Test drops (excluded)', num: true }, { key: 'cumulative', label: 'Running total', num: true }], rows: d.trend }}>
+      table={{ columns: [periodCol, { key: 'drops', label: 'Drops', num: true, onClick: r => drops(`Drops in ${period(r)}`, { on: 'dropped', period: r.period }) },
+        { key: 'test_drops', label: 'Test drops (excluded)', num: true, onClick: r => drops(`Test drops in ${period(r)}`, { on: 'dropped', period: r.period, test: 'test' }) },
+        { key: 'cumulative', label: 'Running total', num: true }], rows: d.trend }}>
       <TrendChart data={d.trend} grain={f.grain} kind="bar" stacked height={320}
+        onClick={r => drops(`Drops in ${period(r)}`, { on: 'dropped', period: r.period, test: showTests ? 'all' : undefined })}
         series={showTests && hasTestDrops
           ? [{ key: 'drops', label: 'Drops', slot: 0 }, { key: 'test_drops', label: 'Test drops (excluded)', color: testGrey }]
           : [{ key: 'drops', label: 'Drops', slot: 0 }]} />
@@ -180,21 +187,28 @@ function Overview({ d, f, label }) {
 
     <ReportCard title="Drop rate by enrollment cohort" filters={label} dataAsOf={d.data_as_of}
       subtitle={`Share of each ${f.grain}'s new enrollments that were later dropped, with and without test enrollments`}
-      table={{ columns: [periodCol, { key: 'enrollments', label: 'Enrollments', num: true }, { key: 'dropped', label: 'Dropped', num: true },
+      table={{ columns: [periodCol, { key: 'enrollments', label: 'Enrollments', num: true, onClick: r => who(`Enrolled in ${period(r)}`, { kind: 'enrolled', period: r.period }) },
+        { key: 'dropped', label: 'Dropped', num: true, onClick: r => drops(`Enrolled in ${period(r)} and later dropped`, { period: r.period }) },
         { key: 'drop_rate', label: 'Drop rate', num: true, fmt: pctFmt }, { key: 'drop_rate_with_tests', label: 'Drop rate with tests', num: true, fmt: pctFmt }], rows: d.cohort }}>
       <TrendChart data={d.cohort} grain={f.grain} kind="line" height={300} valueFmt={pctFmt}
+        onClick={r => drops(`Enrolled in ${period(r)} and later dropped`, { period: r.period })}
         series={[{ key: 'drop_rate', label: 'Drop rate', slot: 0 }, { key: 'drop_rate_with_tests', label: 'With test enrollments', color: testGrey }]} />
     </ReportCard>
 
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
       <ReportCard title="Drop rate by program" subtitle="Dropped enrollments as a share of each program's enrollments" filters={label} dataAsOf={d.data_as_of}
-        table={{ columns: [{ key: 'label', label: 'Program' }, { key: 'enrollments', label: 'Enrollments', num: true }, { key: 'dropped', label: 'Dropped', num: true },
-          { key: 'drop_rate', label: 'Drop rate', num: true, fmt: pctFmt }, { key: 'test_enrollments', label: 'Test enrollments', num: true }, { key: 'test_dropped', label: 'Test drops', num: true }], rows: d.by_program }}>
-        <Bars data={d.by_program} horizontal catWidth={210} labels valueFmt={pctFmt} series={[{ key: 'drop_rate', label: 'Drop rate', slot: 0 }]} />
+        table={{ columns: [{ key: 'label', label: 'Program' },
+          { key: 'enrollments', label: 'Enrollments', num: true, onClick: r => who(`Enrolled in ${r.label}`, { kind: 'enrolled', prog: r.key }) },
+          { key: 'dropped', label: 'Dropped', num: true, onClick: r => drops(`Drops in ${r.label}`, { prog: r.key }) },
+          { key: 'drop_rate', label: 'Drop rate', num: true, fmt: pctFmt }, { key: 'test_enrollments', label: 'Test enrollments', num: true },
+          { key: 'test_dropped', label: 'Test drops', num: true, onClick: r => drops(`Test drops in ${r.label}`, { prog: r.key, test: 'test' }) }], rows: d.by_program }}>
+        <Bars data={d.by_program} horizontal catWidth={210} labels valueFmt={pctFmt} series={[{ key: 'drop_rate', label: 'Drop rate', slot: 0 }]}
+          onClick={r => drops(`Drops in ${r.label}`, { prog: r.key })} />
       </ReportCard>
       <ReportCard title="How long before dropping" subtitle="Days between registering and being dropped (test enrollments left out)" filters={label} dataAsOf={d.data_as_of}
-        table={{ columns: [{ key: 'label', label: 'Time enrolled' }, { key: 'value', label: 'Drops', num: true }], rows: d.time_to_drop }}>
-        <Bars data={d.time_to_drop} labels height={280} series={[{ key: 'value', label: 'Drops', slot: 0 }]} />
+        table={{ columns: [{ key: 'label', label: 'Time enrolled' }, { key: 'value', label: 'Drops', num: true, onClick: r => drops(`Dropped after: ${r.label.toLowerCase()}`, { days: r.key }) }], rows: d.time_to_drop }}>
+        <Bars data={d.time_to_drop} labels height={280} series={[{ key: 'value', label: 'Drops', slot: 0 }]}
+          onClick={r => drops(`Dropped after: ${r.label.toLowerCase()}`, { days: r.key })} />
       </ReportCard>
     </div>
 
@@ -202,10 +216,13 @@ function Overview({ d, f, label }) {
       <ReportCard className="xl:col-span-2" title="Courses with the most drops" subtitle="Top 15; test drops stacked in grey" filters={label} dataAsOf={d.data_as_of}
         table={{ columns: [
           { key: 'name', label: 'Course', link: { key: 'id', href: r => `/course/${r.id}` } }, { key: 'sku', label: 'SKU' },
-          { key: 'enrollments', label: 'Enrollments', num: true }, { key: 'dropped', label: 'Dropped', num: true },
-          { key: 'drop_rate', label: 'Drop rate', num: true, fmt: pctFmt }, { key: 'test_dropped', label: 'Test drops', num: true },
+          { key: 'enrollments', label: 'Enrollments', num: true, onClick: r => who(`Enrolled in ${r.name}`, { kind: 'enrolled', sku: r.sku }) },
+          { key: 'dropped', label: 'Dropped', num: true, onClick: r => drops(`Drops from ${r.name}`, { sku: r.sku }) },
+          { key: 'drop_rate', label: 'Drop rate', num: true, fmt: pctFmt },
+          { key: 'test_dropped', label: 'Test drops', num: true, onClick: r => drops(`Test drops from ${r.name}`, { sku: r.sku, test: 'test' }) },
         ], rows: d.by_course }}>
         <Bars data={d.by_course} category="name" horizontal catWidth={320} stacked
+          onClick={r => drops(`Drops from ${r.name}`, { sku: r.sku, test: 'all' })}
           series={[{ key: 'dropped', label: 'Drops', slot: 0 }, { key: 'test_dropped', label: 'Test drops (excluded)', color: testGrey }]} />
       </ReportCard>
       <ReportCard title="Engagement before dropping" subtitle="What dropped students had done in the course" filters={label} dataAsOf={d.data_as_of} minH={220}
@@ -213,16 +230,26 @@ function Overview({ d, f, label }) {
         <div className="pt-2"><ShareBars items={d.engagement} colors={[c.series[0], c.series[3], c.series[1], c.axis]} /></div>
       </ReportCard>
     </div>
+    {whoEl}
 
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
       <ReportCard title="Drop rate by CampusCE unit" subtitle="Dropped registrations as a share of each unit's registrations" filters={label} dataAsOf={d.data_as_of}
-        table={{ columns: [{ key: 'label', label: 'Unit' }, { key: 'enrollments', label: 'Enrollments', num: true }, { key: 'dropped', label: 'Dropped', num: true },
-          { key: 'refunded', label: 'Refunded', num: true }, { key: 'drop_rate', label: 'Drop rate', num: true, fmt: pctFmt }, { key: 'test_dropped', label: 'Test drops', num: true }], rows: d.by_unit }}>
-        <Bars data={d.by_unit} horizontal catWidth={260} labels valueFmt={pctFmt} series={[{ key: 'drop_rate', label: 'Drop rate', slot: 0 }]} />
+        table={{ columns: [{ key: 'label', label: 'Unit' },
+          { key: 'enrollments', label: 'Enrollments', num: true, onClick: r => who(`Enrolled in ${r.label}`, { kind: 'enrolled', unit: r.key }) },
+          { key: 'dropped', label: 'Dropped', num: true, onClick: r => drops(`Drops in ${r.label}`, { unit: r.key }) },
+          { key: 'refunded', label: 'Refunded', num: true, onClick: r => who(`Dropped and refunded in ${r.label}`, { kind: 'refunded', unit: r.key }) },
+          { key: 'drop_rate', label: 'Drop rate', num: true, fmt: pctFmt },
+          { key: 'test_dropped', label: 'Test drops', num: true, onClick: r => drops(`Test drops in ${r.label}`, { unit: r.key, test: 'test' }) }], rows: d.by_unit }}>
+        <Bars data={d.by_unit} horizontal catWidth={260} labels valueFmt={pctFmt} series={[{ key: 'drop_rate', label: 'Drop rate', slot: 0 }]}
+          onClick={r => drops(`Drops in ${r.label}`, { unit: r.key })} />
       </ReportCard>
       <ReportCard title="Who processed the drops" subtitle="CampusCE user who last changed each dropped registration; test drops in grey" filters={label} dataAsOf={d.data_as_of}
-        table={{ columns: [{ key: 'label', label: 'CampusCE user' }, { key: 'drops', label: 'Drops', num: true }, { key: 'refunded', label: 'Refunded', num: true }, { key: 'test_drops', label: 'Test drops', num: true }], rows: d.by_staff }}>
+        table={{ columns: [{ key: 'label', label: 'CampusCE user' },
+          { key: 'drops', label: 'Drops', num: true, onClick: r => drops(`Drops processed by ${r.label}`, { by: r.label }) },
+          { key: 'refunded', label: 'Refunded', num: true, onClick: r => who(`Refunds processed by ${r.label}`, { kind: 'refunded', by: r.label }) },
+          { key: 'test_drops', label: 'Test drops', num: true, onClick: r => drops(`Test drops processed by ${r.label}`, { by: r.label, test: 'test' }) }], rows: d.by_staff }}>
         <Bars data={d.by_staff} horizontal catWidth={150} stacked
+          onClick={r => drops(`Drops processed by ${r.label}`, { by: r.label, test: 'all' })}
           series={[{ key: 'drops', label: 'Drops', slot: 0 }, { key: 'test_drops', label: 'Test drops (excluded)', color: testGrey }]} />
       </ReportCard>
     </div>

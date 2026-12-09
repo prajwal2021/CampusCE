@@ -62,12 +62,15 @@ export async function GET(request) {
       o AS (
         SELECT r.order_id, bool_or(${isTestReg('r')}) AS is_test,
                string_agg(DISTINCT r.student, ', ') AS students, string_agg(DISTINCT r.ce_number, ', ') AS ce_numbers,
-               string_agg(DISTINCT coalesce(r.name, r.title), ' | ') AS classes, min(r.unit) AS unit
+               string_agg(DISTINCT coalesce(r.name, r.title), ' | ') AS classes, min(r.unit) AS unit,
+               string_agg(DISTINCT r.sku, ', ') AS skus,
+               json_agg(DISTINCT jsonb_build_object('name', coalesce(r.name, r.title), 'sku', r.sku, 'term', r.term,
+                 'student', r.student, 'status', r.state, 'amount', r.net_amount)) AS items
         FROM ${REG} WHERE r.order_id IN (SELECT orderid FROM w) GROUP BY r.order_id)
       SELECT w.paymentid AS id, w.at, w.ordernumber AS order_number, w.amount::float AS amount, w.paystatus AS status, w.paytype AS pay_type,
              nullif(trim(concat_ws(' ', nullif(trim(w.firstname), ''), nullif(trim(w.lastname), ''))), '') AS payer,
              nullif(trim(w.payercompany), '') AS payer_company,
-             o.students, o.ce_numbers, o.classes, o.unit, coalesce(o.is_test, false) AS is_test,
+             o.students, o.ce_numbers, o.classes, o.skus, o.items, o.unit, coalesce(o.is_test, false) AS is_test,
              CASE WHEN coalesce(o.is_test, false) THEN 'Test account'
                   WHEN w.paystatus = 'Paid' AND w.paytype = 'Waived' THEN 'Waived (no money)'
                   WHEN w.paystatus = 'Paid' THEN 'Real payment'

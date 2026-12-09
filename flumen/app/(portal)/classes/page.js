@@ -9,6 +9,7 @@ import { ExportMenu } from '@/components/charts';
 import { Segmented } from '@/components/filters';
 import { useScope, programLabel } from '@/components/scope';
 import { downloadExcel, downloadPDF } from '@/lib/export';
+import { useWho, WhoNum } from '@/components/who';
 
 const pct = v => (v === null || v === undefined ? '—' : `${v}%`);
 const SORTS = {
@@ -23,6 +24,7 @@ function ClassList() {
   const [term, setTerm] = useState('');
   const [sort, setSort] = useState('recent');
   const [running, setRunning] = useState('all');
+  const [whoEl, who] = useWho('');
 
   const rows = useMemo(() => {
     if (!data) return [];
@@ -85,10 +87,10 @@ function ClassList() {
                     <span className="font-mono text-[11px] text-zinc-500">{c.sku}</span>
                   </td>
                   <td className="px-3 py-2 border-b border-surface-3 text-xs text-zinc-400 max-w-[240px] truncate" title={`${c.unit || ''} ${c.term || ''}`}>{c.unit || '—'}{c.term ? ` · ${c.term}` : ''}</td>
-                  <td className="px-3 py-2 border-b border-surface-3 text-right tabular-nums">{fmtNum(c.enrollments)}</td>
-                  <td className="px-3 py-2 border-b border-surface-3 text-right tabular-nums">{fmtNum(c.active)}</td>
-                  <td className="px-3 py-2 border-b border-surface-3 text-right tabular-nums">{fmtNum(c.completed)}</td>
-                  <td className="px-3 py-2 border-b border-surface-3 text-right tabular-nums">{fmtNum(c.dropped)}</td>
+                  <td className="px-3 py-2 border-b border-surface-3 text-right"><WhoNum value={c.enrollments} onClick={() => who(`Enrolled: ${c.name}`, { kind: 'enrolled', sku: c.sku })} /></td>
+                  <td className="px-3 py-2 border-b border-surface-3 text-right"><WhoNum value={c.active} onClick={() => who(`In progress: ${c.name}`, { kind: 'active', sku: c.sku })} /></td>
+                  <td className="px-3 py-2 border-b border-surface-3 text-right"><WhoNum value={c.completed} onClick={() => who(`Completed: ${c.name}`, { kind: 'completed', sku: c.sku })} /></td>
+                  <td className="px-3 py-2 border-b border-surface-3 text-right"><WhoNum value={c.dropped} onClick={() => who(`Dropped: ${c.name}`, { kind: 'dropped', sku: c.sku })} /></td>
                   <td className="px-3 py-2 border-b border-surface-3 text-right tabular-nums">{pct(c.drop_rate)}</td>
                   <td className="px-3 py-2 border-b border-surface-3 whitespace-nowrap">{c.last_registration ? fmtDate(c.last_registration) : '—'}</td>
                 </tr>
@@ -96,6 +98,7 @@ function ClassList() {
             </tbody>
           </table>
         </div>
+        {whoEl}
         {rows.length > 600 && <p className="px-5 pb-4 text-xs text-zinc-500">Showing 600 of {fmtNum(rows.length)}; search to narrow it down, or export the full list.</p>}
       </section>
     </PageShell>

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ChevronDown, Info } from 'lucide-react';
 import clsx from 'clsx';
 import { useFetch, Loading, ErrorBox, fmtNum, linkCls } from '@/components/portal';
+import { useWho, WhoNum } from '@/components/who';
 
 const GROUP_ORDER = ['Free course', 'Payments', 'Interest', 'Completions', 'Retention'];
 const GROUP_BLURB = {
@@ -79,8 +80,10 @@ const td = 'px-4 py-2.5 border-b border-surface-3 text-zinc-300';
 function FreeVsPaid({ data }) {
   const { funnel: f, segments, trackStats, courseStats, pricing, learners } = data;
   const badge = v => <span className={v === 'Completed' ? 'badge-ok' : v === 'Enrolled' ? 'badge-info' : 'text-zinc-600'}>{v}</span>;
+  const [whoEl, who] = useWho('');
   return (
     <div className="space-y-6">
+      {whoEl}
       <section className="space-y-3">
         <div>
           <h2 className="text-sm font-medium text-zinc-200">Free course to paid courses</h2>
@@ -145,12 +148,12 @@ function FreeVsPaid({ data }) {
             <tbody>
               {courseStats.map(c => (
                 <tr key={c.sis} className="hover:bg-surface-3/40">
-                  <td className={td}>{c.name}</td>
+                  <td className={td}><Link href={`/classes/${encodeURIComponent(c.sis)}`} className={linkCls}>{c.name}</Link></td>
                   <td className={td}><span className={c.pricing === 'Free' ? 'badge-ok' : 'badge-info'}>{c.pricing}</span></td>
-                  <td className={clsx(td, 'text-right tabular-nums')}>{fmtNum(c.enrolled)}</td>
-                  <td className={clsx(td, 'text-right tabular-nums')}>{fmtNum(c.in_progress)}</td>
-                  <td className={clsx(td, 'text-right tabular-nums')}>{fmtNum(c.completed)}</td>
-                  <td className={clsx(td, 'text-right tabular-nums')}>{fmtNum(c.dropped)}</td>
+                  <td className={clsx(td, 'text-right')}><WhoNum value={c.enrolled} onClick={() => who(`Enrolled: ${c.name}`, { kind: 'enrolled', sku: c.sis })} /></td>
+                  <td className={clsx(td, 'text-right')}><WhoNum value={c.in_progress} onClick={() => who(`In progress: ${c.name}`, { kind: 'active', sku: c.sis })} /></td>
+                  <td className={clsx(td, 'text-right')}><WhoNum value={c.completed} onClick={() => who(`Completed: ${c.name}`, { kind: 'completed', sku: c.sis })} /></td>
+                  <td className={clsx(td, 'text-right')}><WhoNum value={c.dropped} onClick={() => who(`Dropped: ${c.name}`, { kind: 'dropped', sku: c.sis })} /></td>
                 </tr>
               ))}
             </tbody>
