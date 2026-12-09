@@ -105,7 +105,9 @@ function Dashboard() {
                 <p className="text-xs text-zinc-500">
                   CampusCE data as of {fmtDateTime(d.data_as_of)} CST (synced every 5 minutes). A drop is a registration CampusCE marks Dropped or
                   Dropped and Refunded, dated by CampusCE's drop date. Drop rates use the registrations made in the date range and how many of them were
-                  dropped; waitlisted and unpaid registrations are not counted. Engagement comes from the linked Canvas enrollment.
+                  dropped; waitlisted and unpaid registrations are not counted. Not counted as drops: test accounts, a student who dropped
+                  one registration but is still registered for the same class (a switch of section or term, or a re-registration), and a
+                  priced registration that was dropped without any payment on its order (an abandoned or unpaid checkout). Engagement comes from the linked Canvas enrollment.
                 </p>
               )}
             </div>
@@ -153,11 +155,13 @@ function Overview({ d, f, label }) {
 
   return (<>
     <div className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
-      <Kpi label="Drops" icon={UserMinus} value={fmtNum(k.shown.dropped)} sub={`${fmtNum(k.students_dropped)} students · of ${fmtNum(k.shown.enrollments)} enrollments`} />
+      <Kpi label="Drops" icon={UserMinus} value={fmtNum(k.shown.dropped)}
+        sub={`${fmtNum(k.before_start)} before the class started · ${fmtNum(k.free_dropped)} in no-cost classes`} />
       <Kpi label="Drop rate" icon={Percent} value={pct(k.shown.drop_rate)}
         sub={f.tests ? `${pct(k.drop_rate)} without test enrollments` : (k.test_enrollments ? `${pct(k.drop_rate_with_tests)} if tests were counted` : 'No test enrollments in these filters')} />
       <Kpi label="Retention" icon={ShieldCheck} value={pct(k.retention_rate)} sub={`${fmtNum(k.active)} in progress · ${fmtNum(k.completed)} completed`} />
-      <Kpi label="Test enrollments excluded" icon={FlaskConical} value={fmtNum(k.test_enrollments)} sub={`${fmtNum(k.test_dropped)} of them dropped`} />
+      <Kpi label="Not counted as drops" icon={FlaskConical} value={fmtNum((k.test_dropped || 0) + (k.switched || 0) + (k.never_paid || 0))}
+        sub={`${fmtNum(k.test_dropped)} test · ${fmtNum(k.switched)} switched to another registration of the class · ${fmtNum(k.never_paid)} never paid`} />
       <Kpi label="Median time to drop" icon={Timer} value={k.median_days === null ? '—' : `${k.median_days} d`} sub="From enrolling to being dropped" />
       <Kpi label="Refunded" icon={RotateCcw} value={fmtNum(k.refunded)} sub={`${fmtNum(k.students_dropped)} students dropped · ${fmtNum(k.still_in_canvas)} still active in Canvas`} />
     </div>

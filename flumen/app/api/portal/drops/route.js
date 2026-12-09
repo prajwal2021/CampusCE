@@ -31,11 +31,21 @@ export async function GET(request) {
              count(*) FILTER (WHERE NOT t AND active)::int AS active,
              count(*) FILTER (WHERE NOT t AND d AND refunded)::int AS refunded,
              count(*) FILTER (WHERE NOT t AND d AND canvas_state = 'active')::int AS still_in_canvas,
+             count(*) FILTER (WHERE NOT t AND d AND before_start)::int AS before_start,
+             count(*) FILTER (WHERE NOT t AND d AND free)::int AS free_dropped,
              count(DISTINCT student_key) FILTER (WHERE NOT t AND d)::int AS students_dropped,
              percentile_cont(0.5) WITHIN GROUP (ORDER BY days) FILTER (WHERE NOT t AND d) AS median_days
       FROM (SELECT r.student_key, ${T} AS t, ${R_DROP} AS d, ${R_DONE} AS done, ${R_ACTIVE} AS active, r.refunded, r.canvas_state,
+                   r.dropped_before_start AS before_start, r.free,
                    extract(epoch FROM r.dropped_at - r.registered_at) / 86400 AS days
             FROM ${REG} WHERE ${regWhere(all, kp)}) x`;
+
+    // CampusCE drops that are not counted: the student switched to another registration of the same class, or the
+    // registration was never paid for (see cce_model.sql). Shown so the drop rate can be traced back to CampusCE.
+    const np = new Params();
+    const notCountedSql = `
+      SELECT count(*) FILTER (WHERE r.switched)::int AS switched, count(*) FILTER (WHERE r.never_paid)::int AS never_paid
+      FROM ${REG} WHERE ${regWhere(f, np, { counted: false, on: 'r.dropped_at' })} AND (r.switched OR r.never_paid)`;
 
     // Drops by the day / week / month they happened (drop date in range)
     const tp = new Params();
@@ -127,16 +137,17 @@ export async function GET(request) {
     const lp = new Params();
     const courseList = coursesSql(regWhere({ ...all, course: null, from: null, to: null }, lp));
 
-    const [kpi, trend, cohort, byProgram, byUnit, byCourse, shape, byStaff, records, asOf, courses] = await Promise.all([
+    const [kpi, trend, cohort, byProgram, byUnit, byCourse, shape, byStaff, records, asOf, courses, notCounted] = await Promise.all([
       q(kpiSql, kp.values), q(trendSql, tp.values), q(cohortSql, cp.values), q(byProgramSql, bp.values),
       q(byUnitSql, bp.values), q(byCourseSql, bp.values), q(shapeSql, bp.values), q(byStaffSql, bp.values),
-      q(recordsSql, rp.values), q(AS_OF_SQL), q(courseList, lp.values),
+      q(recordsSql, rp.values), q(AS_OF_SQL), q(courseList, lp.values), q(notCountedSql, np.values),
     ]);
 
     const k = kpi.rows[0];
     const allEnr = k.enrollments + k.test_enrollments, allDrop = k.dropped + k.test_dropped;
     const kpis = {
       ...k,
+      ...notCounted.rows[0],
       median_days: k.median_days === null ? null : Math.round(k.median_days * 10) / 10,
       drop_rate: rate(k.dropped, k.enrollments),
       drop_rate_with_tests: rate(allDrop, allEnr),

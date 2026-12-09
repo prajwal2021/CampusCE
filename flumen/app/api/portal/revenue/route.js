@@ -21,10 +21,10 @@ export async function GET(request) {
 
     // payments: filtered through the registrations on the order. Each query gets its own parameters
     // (Postgres rejects a bound parameter the statement doesn't use).
-    const payments = () => {
+    const payments = ({ tests = f.tests } = {}) => {
       const p = new Params();
       const w = [];
-      if (!f.tests) w.push(`NOT EXISTS (SELECT 1 FROM ${REG} WHERE r.order_id = t.orderid AND ${isTestReg('r')})`);
+      if (!tests) w.push(`NOT EXISTS (SELECT 1 FROM ${REG} WHERE r.order_id = t.orderid AND ${isTestReg('r')})`);
       if (f.group || f.course) {
         const c = [];
         if (f.group) c.push(`${groupExpr('r')} = '${f.group}'`);
@@ -53,6 +53,28 @@ export async function GET(request) {
            SELECT CASE WHEN paytype = 'Waived' THEN 'Waived (no charge)' ELSE coalesce(paytype, 'Other') END AS label,
                   sum(amount)::float AS value, count(*)::int AS payments
            FROM w WHERE paystatus = 'Paid' GROUP BY 1) x) AS by_method`;
+    // Every payment in the range, test accounts included, each labelled: real money, waived (no money), a test account's
+    // payment, refunded, void or pending. Who paid is the name / company on the payment; the students and classes come
+    // from the registrations on the order.
+    const lg = payments({ tests: true });
+    const ledgerSql = `
+      WITH ${lg.cte},
+      o AS (
+        SELECT r.order_id, bool_or(${isTestReg('r')}) AS is_test,
+               string_agg(DISTINCT r.student, ', ') AS students, string_agg(DISTINCT r.ce_number, ', ') AS ce_numbers,
+               string_agg(DISTINCT coalesce(r.name, r.title), ' | ') AS classes, min(r.unit) AS unit
+        FROM ${REG} WHERE r.order_id IN (SELECT orderid FROM w) GROUP BY r.order_id)
+      SELECT w.paymentid AS id, w.at, w.ordernumber AS order_number, w.amount::float AS amount, w.paystatus AS status, w.paytype AS pay_type,
+             nullif(trim(concat_ws(' ', nullif(trim(w.firstname), ''), nullif(trim(w.lastname), ''))), '') AS payer,
+             nullif(trim(w.payercompany), '') AS payer_company,
+             o.students, o.ce_numbers, o.classes, o.unit, coalesce(o.is_test, false) AS is_test,
+             CASE WHEN coalesce(o.is_test, false) THEN 'Test account'
+                  WHEN w.paystatus = 'Paid' AND w.paytype = 'Waived' THEN 'Waived (no money)'
+                  WHEN w.paystatus = 'Paid' THEN 'Real payment'
+                  ELSE coalesce(w.paystatus, 'Other') END AS kind
+      FROM w LEFT JOIN o ON o.order_id = w.orderid
+      ORDER BY w.at DESC NULLS LAST LIMIT 3000`;
+
     const pt = payments();
     const g = pt.p.add(f.grain);
     const trendSql = `
@@ -135,11 +157,16 @@ export async function GET(request) {
     const cp = new Params();
     const courseList = coursesSql(regWhere({ ...f, course: null, from: null, to: null }, cp));
 
-    const [pay, trend, reg, byUnit, byProgram, bySource, bySku, unpaid, discounts, sections, asOf, courses] = await Promise.all([
+    const [pay, trend, reg, byUnit, byProgram, bySource, bySku, unpaid, discounts, sections, asOf, courses, ledger] = await Promise.all([
       q(paymentsSql, pa.p.values), q(trendSql, pt.p.values), q(regSql, rp.values), q(byUnitSql, rp.values), q(byProgramSql, rp.values),
       q(bySourceSql, rp.values), q(bySkuSql, rp.values), q(unpaidSql, up.values), q(discountsSql, dp.values),
-      q(sectionsSql, sp.values), q(AS_OF_SQL), q(courseList, cp.values),
+      q(sectionsSql, sp.values), q(AS_OF_SQL), q(courseList, cp.values), q(ledgerSql, lg.p.values),
     ]);
+    const kinds = {};
+    for (const r of ledger.rows) {
+      const kk = kinds[r.kind] || (kinds[r.kind] = { label: r.kind, payments: 0, value: 0 });
+      kk.payments++; kk.value += r.amount || 0;
+    }
 
     const p = pay.rows[0];
     const owed = unpaid.rows.reduce((s, r) => s + (r.balance || 0), 0);
@@ -164,6 +191,8 @@ export async function GET(request) {
       by_source: bySource.rows,
       by_sku: bySku.rows,
       unpaid: unpaid.rows,
+      ledger: ledger.rows,
+      by_kind: Object.values(kinds).sort((a, b) => b.value - a.value),
       discounts: discounts.rows,
       sections: sections.rows.map(s => ({ ...s, fill: s.max ? Math.round((100 * s.enrolled) / s.max) : null })),
       courses: courses.rows,

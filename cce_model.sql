@@ -8,7 +8,14 @@
 --              Active (Registered, not finished), and the statuses that are not enrollments
 --              (Waitlisted, Not paid, Cancelled, Not registered).
 --   * counted: the registration is a real enrollment (Registered, Dropped, Dropped and Refunded).
---              Waitlisted, Registered Not Paid, Cancelled and Not Registered are not counted.
+--              Waitlisted, Registered Not Paid, Cancelled and Not Registered are not counted. Two kinds of CampusCE
+--              drop are not real drops either, so they are not counted (as enrollments or as drops):
+--                Switched:  the student still has a live (Registered) registration for the same class (same SKU or
+--                           title), i.e. they moved section/term or re-registered rather than leaving.
+--                Not paid:  a priced registration that was dropped with no payment of any kind on its order
+--                           (an abandoned checkout or a non-payment cancellation; the student never started).
+--   * dropped_before_start: a counted drop made before the class's start date (a cancellation, not a withdrawal).
+--   * free:    no tuition and no net amount (grant-funded and no-cost classes).
 --   * Canvas:  course by SKU (= Canvas SIS course id), person by CampusCE number (= Canvas SIS user id),
 --              enrollment = that person's student enrollment in that course (a live one before a deleted one).
 --   * name / sis_source_id / account_desc carry the Canvas course values (or CampusCE's when the course isn't in
@@ -24,10 +31,23 @@ canvas_enr AS (
   FROM dbo.canvas_enrollments WHERE type = 'StudentEnrollment'
   ORDER BY user_id, course_id, (workflow_state = 'deleted'), id DESC
 ),
-src AS (
+base AS (
   SELECT r.*, upper(nullif(trim(st.studentid), '')) AS ce,
          coalesce(nullif(trim(r.lmsid), ''), nullif(trim(r.sku), '')) AS sku_n
   FROM cce.registrations_ttu r LEFT JOIN cce.students_ttu st ON st.profileid = r.profileid
+),
+live AS (
+  SELECT DISTINCT profileid, sku_n, lower(trim(title)) AS t FROM base WHERE itemstatus = 'Registered'
+),
+paid_orders AS (SELECT DISTINCT orderid FROM cce.transactions_ttu),
+src AS (
+  SELECT b.*,
+    (b.itemstatus IN ('Dropped', 'Dropped and Refunded') AND EXISTS (
+       SELECT 1 FROM live l WHERE l.profileid = b.profileid
+         AND (l.sku_n = b.sku_n OR (l.t = lower(trim(b.title)) AND l.t <> '')))) AS switched,
+    (b.itemstatus IN ('Dropped', 'Dropped and Refunded') AND coalesce(b.netamount, 0) > 0
+       AND NOT EXISTS (SELECT 1 FROM paid_orders po WHERE po.orderid = b.orderid)) AS never_paid
+  FROM base b
 )
 SELECT
   r.orderdetailid::bigint AS id,
@@ -37,6 +57,8 @@ SELECT
   nullif(trim(concat_ws(' ', nullif(trim(r.firstname), ''), nullif(trim(r.lastname), ''))), '') AS student,
   r.itemstatus AS status,
   CASE
+    WHEN r.switched THEN 'Switched'
+    WHEN r.never_paid THEN 'Not paid'
     WHEN r.itemstatus IN ('Dropped', 'Dropped and Refunded') THEN 'Dropped'
     WHEN r.itemstatus = 'Registered' AND (r.completiondate IS NOT NULL OR nullif(trim(r.grade), '') IS NOT NULL) THEN 'Completed'
     WHEN r.itemstatus = 'Registered' THEN 'Active'
@@ -44,7 +66,11 @@ SELECT
     WHEN r.itemstatus = 'Registered Not Paid' THEN 'Not paid'
     ELSE coalesce(r.itemstatus, 'Unknown')
   END AS state,
-  r.itemstatus IN ('Registered', 'Dropped', 'Dropped and Refunded') AS counted,
+  (r.itemstatus IN ('Registered', 'Dropped', 'Dropped and Refunded') AND NOT r.switched AND NOT r.never_paid) AS counted,
+  r.switched, r.never_paid,
+  (r.itemstatus IN ('Dropped', 'Dropped and Refunded') AND NOT r.switched AND NOT r.never_paid AND r.startdate IS NOT NULL
+     AND coalesce(r.dropdate, r.modifieddate)::date < r.startdate::date) AS dropped_before_start,
+  (coalesce(r.tuition, 0) = 0 AND coalesce(r.netamount, 0) = 0) AS free,
   r.itemstatus = 'Dropped and Refunded' AS refunded,
   r.classstatus AS class_status, r.orderstatus AS order_status,
   r.adminunit AS unit, r.term, r.fiscalyear AS fiscal_year,
