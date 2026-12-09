@@ -11,7 +11,9 @@
 --              Waitlisted, Registered Not Paid, Cancelled and Not Registered are not counted. Two kinds of CampusCE
 --              drop are not real drops either, so they are not counted (as enrollments or as drops):
 --                Switched:  the student still has a live (Registered) registration for the same class (same SKU or
---                           title), i.e. they moved section/term or re-registered rather than leaving.
+--                           title), i.e. they moved section/term or re-registered rather than leaving; or they dropped
+--                           a module of a series ("Leadership for the Workplace: Leadership as Service") and are
+--                           registered for the whole program in the same unit ("TTU Leadership for the Workplace").
 --                Not paid:  a priced registration that was dropped with no payment of any kind on its order
 --                           (an abandoned checkout or a non-payment cancellation; the student never started).
 --   * dropped_before_start: a counted drop made before the class's start date (a cancellation, not a withdrawal).
@@ -37,14 +39,17 @@ base AS (
   FROM cce.registrations_ttu r LEFT JOIN cce.students_ttu st ON st.profileid = r.profileid
 ),
 live AS (
-  SELECT DISTINCT profileid, sku_n, lower(trim(title)) AS t FROM base WHERE itemstatus = 'Registered'
+  SELECT DISTINCT profileid, adminunit, sku_n, lower(trim(title)) AS t FROM base WHERE itemstatus = 'Registered'
 ),
 paid_orders AS (SELECT DISTINCT orderid FROM cce.transactions_ttu),
 src AS (
   SELECT b.*,
     (b.itemstatus IN ('Dropped', 'Dropped and Refunded') AND EXISTS (
        SELECT 1 FROM live l WHERE l.profileid = b.profileid
-         AND (l.sku_n = b.sku_n OR (l.t = lower(trim(b.title)) AND l.t <> '')))) AS switched,
+         AND (l.sku_n = b.sku_n OR (l.t = lower(trim(b.title)) AND l.t <> '')
+              OR (l.adminunit = b.adminunit AND strpos(b.title, ':') > 0 AND strpos(l.t, ':') = 0
+                  AND length(trim(split_part(b.title, ':', 1))) >= 8
+                  AND strpos(l.t, lower(trim(split_part(b.title, ':', 1)))) > 0)))) AS switched,
     (b.itemstatus IN ('Dropped', 'Dropped and Refunded') AND coalesce(b.netamount, 0) > 0
        AND NOT EXISTS (SELECT 1 FROM paid_orders po WHERE po.orderid = b.orderid)) AS never_paid
   FROM base b
