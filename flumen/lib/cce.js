@@ -49,14 +49,23 @@ export const coursesSql = where => `
 export const rate = (n, d) => (d ? Math.round((1000 * n) / d) / 10 : null);
 
 /**
- * What kind of offering a registration is: a microcertificate (CLA x0/x7 SKUs, the 10K MC sections, or a CampusCE title
- * that says so), a CLA short course (x1 to x6), or any other course.
+ * What kind of offering a registration is: a microcertificate (CLA x0/x7 SKUs or a CampusCE title that says
+ * MicroCertificate), a course of the 10K MC program (sections coded -MC1, -MC2...), a CLA short course (x1 to x6),
+ * or any other course.
  */
 export const KIND_EXPR = (a = 'r') => `CASE
-  WHEN ${a}.sku ~ '^9[0-2][07][.]' OR ${a}.title ~* 'micro-?cert' OR ${a}.name ~* '-MC[0-9]+([^0-9]|$)' THEN 'Microcertificate'
+  WHEN ${a}.sku ~ '^9[0-2][07][.]' OR ${a}.title ~* 'micro-?cert' THEN 'Microcertificate'
+  WHEN ${a}.name ~* '-MC[0-9]+([^0-9]|$)' THEN 'MC program course'
   WHEN ${a}.sku ~ '^9[0-2][1-6][.]' THEN 'Short course'
   ELSE 'Course' END`;
-export const KINDS = ['Microcertificate', 'Short course', 'Course'];
+export const KINDS = ['Microcertificate', 'MC program course', 'Short course', 'Course'];
+
+/** How a completed registration ended, from its CampusCE grade: Failed (F, Fail), Incomplete (I, Incomplete) or Passed. */
+export const RESULT_EXPR = (a = 'r') => `CASE
+  WHEN ${a}.grade ~* '^(f|fail|failed)$' THEN 'Failed'
+  WHEN ${a}.grade ~* '^(i|inc|incomplete)$' THEN 'Incomplete'
+  ELSE 'Passed' END`;
+export const RESULTS = ['Passed', 'Failed', 'Incomplete'];
 
 /** When a completed registration finished: CampusCE's completion date, or (grade only) when it was last changed. */
 export const DONE_AT = (a = 'r') => `coalesce(${a}.completed_at, ${a}.modified_at)`;

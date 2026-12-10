@@ -3,7 +3,7 @@
  * Same shape as the TYPES entries in lib/portal.js; `select` is a getter so the SQL is built at request time.
  */
 import { notTestReg } from '@/lib/exclusions';
-import { KIND_EXPR, KINDS, DONE_AT, ACCESS_BUCKET, ACCESS_BUCKETS } from '@/lib/cce';
+import { KIND_EXPR, KINDS, DONE_AT, ACCESS_BUCKET, ACCESS_BUCKETS, RESULT_EXPR, RESULTS } from '@/lib/cce';
 
 const opts = list => list.map(v => ({ value: v, label: v }));
 // Canvas final score of the enrollment the registration is linked to
@@ -13,6 +13,8 @@ const SCORE_JOIN = `LEFT JOIN LATERAL (
 
 const regList = extra => ({
   groupAlias: 'r',
+  get kindExpr() { return KIND_EXPR('r'); },
+  kinds: KINDS,
   noScope: true,
   courseCol: 'r.course_id',
   testCond: () => notTestReg('r'),
@@ -29,19 +31,21 @@ export const CCE_TYPES = {
     get dateCol() { return DONE_AT('r'); },
     get select() {
       return `r.id, r.canvas_user_id AS user_id, r.course_id, r.student, r.ce_number, r.name AS course, r.sku,
-              ${KIND_EXPR('r')} AS type, r.unit, r.term, r.registered_at AS registered, ${DONE_AT('r')} AS completed,
+              ${KIND_EXPR('r')} AS type, ${RESULT_EXPR('r')} AS result, r.unit, r.term, r.registered_at AS registered, ${DONE_AT('r')} AS completed,
               round((extract(epoch FROM ${DONE_AT('r')} - r.registered_at) / 86400)::numeric)::int AS days,
               r.grade, sc.score::float AS canvas_score, r.access_end_at AS access_ends`;
     },
-    get statusExpr() { return KIND_EXPR('r'); },
-    statuses: opts(KINDS),
+    // the page passes the type as its own filter; the list's status filter is the result
+    get statusExpr() { return RESULT_EXPR('r'); },
+    statuses: opts(RESULTS),
     search: ['r.student', 'r.ce_number', 'r.name', 'r.title', 'r.sku', 'r.unit'],
     columns: [
       { key: 'student', label: 'Student' },
       { key: 'ce_number', label: 'CampusCE #', mono: true },
       { key: 'course', label: 'Course', courseLink: true },
       { key: 'sku', label: 'SKU', mono: true },
-      { key: 'type', label: 'Type', badge: true },
+      { key: 'type', label: 'Type' },
+      { key: 'result', label: 'Result', badge: true },
       { key: 'registered', label: 'Registered', date: true },
       { key: 'completed', label: 'Completed', date: true },
       { key: 'days', label: 'Days to complete', num: true },
@@ -50,7 +54,7 @@ export const CCE_TYPES = {
       { key: 'access_ends', label: 'Access ends', date: true },
       { key: 'unit', label: 'Unit' },
     ],
-    sort: { student: 'r.student', ce_number: 'r.ce_number', course: 'r.name', sku: 'r.sku', type: 'type', registered: 'r.registered_at',
+    sort: { student: 'r.student', ce_number: 'r.ce_number', course: 'r.name', sku: 'r.sku', type: 'type', result: 'result', registered: 'r.registered_at',
             completed: 'completed', days: 'days', grade: 'r.grade', canvas_score: 'canvas_score', access_ends: 'r.access_end_at', unit: 'r.unit' },
     defaultSort: 'completed',
     defaultDir: 'desc',

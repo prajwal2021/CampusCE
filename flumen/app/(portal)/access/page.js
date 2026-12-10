@@ -10,6 +10,7 @@ import { useChartColors } from '@/components/theme';
 import ListTable from '@/components/ListTable';
 import { downloadExcel, downloadPDF } from '@/lib/export';
 
+const TYPE_LABEL = { Microcertificate: 'Microcertificates', 'MC program course': 'MC program courses (10K)', 'Short course': 'CLA short courses', Course: 'Other courses' };
 const pct = v => (v === null || v === undefined ? '—' : `${v}%`);
 const BUCKET_COLS = [
   { key: 'expired_open', label: 'Expired, not completed', num: true },
@@ -39,7 +40,7 @@ function Dashboard() {
   if (error) return <PageShell><ErrorBox message={error} /></PageShell>;
   const programs = d?.programs || [];
   const courses = d?.courses || [];
-  const label = [describe(f, { programs, courses, scope }), type && `Type: ${type}`].filter(Boolean).join(' · ');
+  const label = [describe(f, { programs, courses, scope }), type && `Type: ${TYPE_LABEL[type] || type}`].filter(Boolean).join(' · ');
 
   const header = (
     <PageHeader eyebrow="Insights" title="Access & expiry"
@@ -50,13 +51,13 @@ function Dashboard() {
 
   const k = d.kpis;
   const show = bucket => { set({ access: bucket }); document.getElementById('access-records')?.scrollIntoView({ behavior: 'smooth' }); };
-  const listExtra = new URLSearchParams({ ...(f.from && { from: f.from }), ...(f.to && { to: f.to }), ...(f.course && { course: f.course }), ...(f.tests && { tests: 'include' }) }).toString();
+  const listExtra = new URLSearchParams({ ...(f.from && { from: f.from }), ...(f.to && { to: f.to }), ...(f.course && { course: f.course }), ...(f.tests && { tests: 'include' }), ...(type && { kind: type }) }).toString();
   const typeSelect = (
     <label className="flex flex-col gap-1">
       <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Type</span>
       <select className="select" value={type} onChange={e => set({ type: e.target.value })}>
         <option value="">All types</option>
-        {d.types.map(t => <option key={t} value={t}>{t === 'Course' ? 'Other courses' : `${t}s`}</option>)}
+        {d.types.map(t => <option key={t} value={t}>{TYPE_LABEL[t] || t}</option>)}
       </select>
     </label>
   );

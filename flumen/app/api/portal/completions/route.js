@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { q } from '@/lib/db';
 import { GROUPS, groupLabelExpr } from '@/lib/portal';
 import { parseFilters, Params } from '@/lib/filters';
-import { REG, R_DONE, R_DROP, R_ACTIVE, AS_OF_SQL, regWhere, coursesSql, rate, KIND_EXPR, KINDS, DONE_AT } from '@/lib/cce';
+import { REG, R_DONE, R_DROP, R_ACTIVE, AS_OF_SQL, regWhere, coursesSql, rate, KIND_EXPR, KINDS, DONE_AT, RESULT_EXPR, RESULTS } from '@/lib/cce';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,21 +37,29 @@ export async function GET(request) {
       run(p => `SELECT count(*)::int AS completions, count(DISTINCT r.student_key)::int AS completers,
                        count(*) FILTER (WHERE ${KIND_EXPR('r')} = 'Microcertificate')::int AS microcertificates,
                        count(*) FILTER (WHERE ${KIND_EXPR('r')} = 'Short course')::int AS short_courses,
+                       count(*) FILTER (WHERE ${KIND_EXPR('r')} = 'MC program course')::int AS mc_courses,
+                       count(*) FILTER (WHERE ${RESULT_EXPR('r')} = 'Passed')::int AS passed,
+                       count(*) FILTER (WHERE ${RESULT_EXPR('r')} = 'Failed')::int AS failed,
+                       count(*) FILTER (WHERE ${RESULT_EXPR('r')} = 'Incomplete')::int AS incomplete,
                        round(percentile_cont(0.5) WITHIN GROUP (ORDER BY ${DAYS})::numeric)::int AS median_days,
                        count(*) FILTER (WHERE r.access_end_at IS NOT NULL AND ${DONE_AT('r')} > r.access_end_at)::int AS after_access
                 FROM ${REG} WHERE ${done(p)}`),
       run(p => `SELECT date_trunc(${p.add(f.grain)}, ${DONE_AT('r')}) AS period,
                        count(*) FILTER (WHERE ${KIND_EXPR('r')} = 'Microcertificate')::int AS microcertificate,
                        count(*) FILTER (WHERE ${KIND_EXPR('r')} = 'Short course')::int AS short_course,
+                       count(*) FILTER (WHERE ${KIND_EXPR('r')} = 'MC program course')::int AS mc_course,
                        count(*) FILTER (WHERE ${KIND_EXPR('r')} = 'Course')::int AS course,
+                       count(*) FILTER (WHERE ${RESULT_EXPR('r')} = 'Passed')::int AS passed,
                        count(*)::int AS total
                 FROM ${REG} WHERE ${done(p)} GROUP BY 1 ORDER BY 1`),
       // enrolled / completed per type over every registration in scope, so the rate is not cut by the date range
       run(p => `SELECT ${KIND_EXPR('r')} AS label, count(*)::int AS enrolled, count(*) FILTER (WHERE ${R_DONE})::int AS completed,
+                       count(*) FILTER (WHERE ${R_DONE} AND ${RESULT_EXPR('r')} = 'Passed')::int AS passed,
                        count(*) FILTER (WHERE ${R_ACTIVE})::int AS active, count(*) FILTER (WHERE ${R_DROP})::int AS dropped
                 FROM ${REG} WHERE ${scoped(p)} GROUP BY 1 ORDER BY 2 DESC`),
       run(p => `SELECT max(r.course_id) AS id, max(r.name) AS name, r.sku, max(${KIND_EXPR('r')}) AS type,
                        count(*)::int AS enrolled, count(*) FILTER (WHERE ${R_DONE})::int AS completed,
+                       count(*) FILTER (WHERE ${R_DONE} AND ${RESULT_EXPR('r')} = 'Passed')::int AS passed,
                        count(*) FILTER (WHERE ${R_ACTIVE})::int AS active, count(*) FILTER (WHERE ${R_DROP})::int AS dropped,
                        round(percentile_cont(0.5) WITHIN GROUP (ORDER BY ${DAYS}) FILTER (WHERE ${R_DONE})::numeric)::int AS median_days
                 FROM ${REG} WHERE ${scoped(p)} GROUP BY r.sku
@@ -70,18 +78,20 @@ export async function GET(request) {
     ]);
 
     const k = kpi.rows[0];
-    const kinds = byKind.rows.map(r => ({ ...r, rate: rate(r.completed, r.enrolled) }));
+    const kinds = byKind.rows.map(r => ({ ...r, rate: rate(r.completed, r.enrolled), pass_rate: rate(r.passed, r.completed) }));
     const enrolled = kinds.reduce((s, r) => s + r.enrolled, 0);
     const completedAll = kinds.reduce((s, r) => s + r.completed, 0);
     k.completion_rate = rate(completedAll, enrolled);
     k.enrolled = enrolled;
+    k.pass_rate = rate(k.passed, k.completions);
     const sp0 = speed.rows[0] || {};
 
     return NextResponse.json({
       kpis: k,
       trend: trend.rows,
       by_type: kinds,
-      by_course: byCourse.rows.map(r => ({ ...r, rate: rate(r.completed, r.enrolled) })),
+      by_course: byCourse.rows.map(r => ({ ...r, rate: rate(r.completed, r.enrolled), pass_rate: rate(r.passed, r.completed) })),
+      by_result: RESULTS.map(x => ({ label: x, value: k[{ Passed: 'passed', Failed: 'failed', Incomplete: 'incomplete' }[x]] })),
       by_program: by(byProgram.rows),
       speed: SPEED.map(([l]) => ({ label: l, value: sp0[l] || 0 })),
       per_person: people.rows.map(r => ({ label: `${r.label} course${r.label === '1' ? '' : 's'}`, value: r.value })),

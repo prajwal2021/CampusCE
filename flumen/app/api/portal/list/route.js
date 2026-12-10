@@ -40,6 +40,9 @@ export async function GET(request) {
       params.push(`%${escapeLike(search)}%`);
       where.push('(' + def.search.map(c => `${c} ILIKE $${params.length}`).join(' OR ') + ')');
     }
+    // offering type (Microcertificate, Short course...) on lists that define one; `type` already names the list
+    const kind = sp.get('kind');
+    if (kind && def.kinds?.includes(kind)) { params.push(kind); where.push(`${def.kindExpr} = $${params.length}`); }
     if (status && def.statuses.some(s => s.value === status)) {
       params.push(status);
       where.push(`${def.statusExpr} = $${params.length}`);
