@@ -59,7 +59,7 @@ export const GROUPS = {
 };
 
 export const groupExpr = (a = 'c') => `CASE
-  WHEN ${a}.sis_source_id ~ '^9(0[0-6]|1[0-6]|2[0-6])[.]100[.]OPEN$' THEN 'cla'
+  WHEN ${a}.sis_source_id ~ '^9[0-2][0-9][.][0-9]+[.]OPEN$' THEN 'cla'
   WHEN ${a}.name ~* '-MC[0-9]+([^0-9]|$)' OR ${a}.account_desc = '10K' THEN 'mc'
   WHEN ${a}.account_desc = 'CCFCS' OR ${a}.name ~* '^CCFCS' THEN 'ccfcs'
   ELSE 'other' END`;
@@ -277,7 +277,9 @@ export const escapeLike = s =>s.replace(/[\\%_]/g, m => '\\' + m);
 
 /**
  * Career Learning Academy offerings created in CampusCE. The SIS id is the CampusCE SKU:
- * 90x Leadership, 91x Technical Skills, 92x Communication; x0 is the microcertificate, x1 to x6 the short courses.
+ * 90x Leadership, 91x Technical Skills, 92x Communication; x0 is the microcertificate, x1 to x6 the short courses
+ * and x7 the TTU microcertificate. The middle part is the class: 100 is the first, 101 a second class of the same course.
+ * Every 9[0-2]x.<class>.OPEN course is CLA (groupExpr), so a new class counts even before it is listed here.
  */
 export const CLA_TRACKS = [
   { key: 'leadership', label: 'Leadership for the Workplace', digit: '0' },
@@ -286,7 +288,7 @@ export const CLA_TRACKS = [
 ];
 export const trackOfSku = sis => CLA_TRACKS.find(t => t.digit === String(sis)[1]) || null;
 
-const E = (sis, canvas_id, name) => ({ sis, canvas_id, name, kind: sis[2] === '0' ? 'Microcertificate' : 'Short course', track: trackOfSku(sis).key });
+const E = (sis, canvas_id, name) => ({ sis, canvas_id, name, kind: '07'.includes(sis[2]) ? 'Microcertificate' : 'Short course', track: trackOfSku(sis).key });
 export const CLA_EXPECTED = [
   E('900.100.OPEN', 1678, 'Leadership for the Workplace (CLAMC-01)'),
   E('901.100.OPEN', 1683, 'Leadership for the Workplace: Putting Your People First'),
@@ -295,6 +297,8 @@ export const CLA_EXPECTED = [
   E('904.100.OPEN', 1681, 'Leadership for the Workplace: The Leadership Triangle'),
   E('905.100.OPEN', 1682, 'Leadership for the Workplace: Skilled Collaboration'),
   E('906.100.OPEN', 1684, 'Leadership for the Workplace: Leadership as Service'),
+  E('900.101.OPEN', 1727, 'Leadership for the Workplace (CLAMC-02)'),
+  E('907.100.OPEN', 1725, 'TTU Leadership for the Workplace (CLAMC-01)'),
   E('910.100.OPEN', 1690, 'Technical Skills for the Workplace: AI (CLAMC-01)'),
   E('911.100.OPEN', 1685, 'Technical Skills for the Workplace: Introduction to AI'),
   E('912.100.OPEN', 1686, 'Technical Skills for the Workplace: AI in the Workplace'),
@@ -302,6 +306,7 @@ export const CLA_EXPECTED = [
   E('914.100.OPEN', 1687, 'Technical Skills for the Workplace: Applications for AI in Business'),
   E('915.100.OPEN', 1692, 'Technical Skills for the Workplace: Advanced AI Applications in Business'),
   E('916.100.OPEN', 1689, 'Technical Skills for the Workplace: Coding With AI'),
+  E('917.100.OPEN', 1758, 'TTU Technical Skills for the Workplace: AI (CLAMC-01)'),
   E('920.100.OPEN', 1699, 'Communication for the Workplace (CLAMC-01)'),
   E('921.100.OPEN', 1694, 'Communication for the Workplace: The Big Picture: Good Communication is Good for Business'),
   E('922.100.OPEN', 1693, 'Communication for the Workplace: Workplace writing and what makes it work'),
@@ -309,6 +314,7 @@ export const CLA_EXPECTED = [
   E('924.100.OPEN', 1696, 'Communication for the Workplace: Communicating with a team'),
   E('925.100.OPEN', 1697, 'Communication for the Workplace: Communicating with clients, customers, and partners'),
   E('926.100.OPEN', 1698, 'Communication for the Workplace: Navigating the tricky parts'),
+  E('927.100.OPEN', 1757, 'TTU Communication for the Workplace (CLAMC-01)'),
 ];
 
 /** Free courses, as confirmed by the program team. Everything else is paid. */

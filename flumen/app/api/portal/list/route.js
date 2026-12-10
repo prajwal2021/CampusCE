@@ -55,7 +55,11 @@ export async function GET(request) {
     return NextResponse.json({
       type,
       title: def.title,
-      columns: def.columns,
+      // filtered to a program, a person's course counts cover only that program (their own page lists every course)
+      columns: group && typeof def.from === 'function'
+        ? def.columns.map(c => (c.key === 'courses' || c.key === 'active_courses'
+          ? { ...c, label: `${c.label.replace(/^./, x => x.toUpperCase())} in ${GROUPS[group].short}` } : c))
+        : def.columns,
       statuses: def.statuses,
       link: def.link || null,
       group: group ? { key: group, label: GROUPS[group].label } : null,

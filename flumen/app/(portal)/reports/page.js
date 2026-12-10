@@ -241,8 +241,8 @@ function Cla({ asOf }) {
   if (loading) return <Loading />;
   if (error) return <ErrorBox message={error} />;
   const { funnel: fu, trackStats, courseStats, pricing } = data;
-  const short = s => s.replace(/^.*?for the Workplace:?\s*/, '').replace(/^\((CLAMC-01)\)$/, 'Microcertificate') || s;
-  const courseRows = courseStats.map(x => ({ ...x, short: `${x.sis.slice(0, 3)} · ${short(x.name) || 'Microcertificate'}` }));
+  const short = s => s.replace(/^.*?for the Workplace:?\s*/, '').replace(/^\(CLAMC-\d+\)$/, 'Microcertificate') || s;
+  const courseRows = courseStats.map(x => ({ ...x, short: `${x.sis.replace(/[.]OPEN$/, '').replace(/[.]100$/, '')} · ${x.name.startsWith('TTU ') ? 'TTU ' : ''}${short(x.name) || 'Microcertificate'}` }));
   const trackRows = trackStats.map(t => ({ ...t, label: t.label.replace(' for the Workplace', '') }));
   const lbl = 'Career Learning Academy courses';
   return (<>
