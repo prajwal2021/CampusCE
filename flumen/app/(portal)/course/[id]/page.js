@@ -15,6 +15,7 @@ export default function CoursePage() {
   if (error) return <PageShell><ErrorBox message={error} /></PageShell>;
 
   const { course: c, metrics: m, instructors, sections, assignments, students } = data;
+  const notInCanvas = data.not_in_canvas || [];
 
   return (
     <PageShell>
@@ -28,7 +29,9 @@ export default function CoursePage() {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-4">
-        <Metric label="Students" value={fmtNum(m.students)} sub={`${fmtNum(m.students_active)} active · ${fmtNum(m.students_inactive)} inactive · ${fmtNum(m.students_completed)} completed`} />
+        {m.source === 'campusce'
+          ? <Metric label="Students" value={fmtNum(m.students)} sub={`${fmtNum(m.students_active)} active · ${fmtNum(m.students_completed)} completed · ${fmtNum(m.students_dropped)} dropped (CampusCE)`} />
+          : <Metric label="Students" value={fmtNum(m.students)} sub={`${fmtNum(m.students_active)} active · ${fmtNum(m.students_inactive)} inactive · ${fmtNum(m.students_completed)} completed`} />}
         <Metric label="Avg completion" value={fmtPct(m.avg_completion_pct)} sub={`${fmtNum(m.finished_all)} finished every assignment`} />
         <Metric label="Avg grade" value={fmtPct(m.avg_grade_pct)} sub="Current course score" />
         <Metric label="Instructors" value={fmtNum(m.instructors)} sub={`${fmtNum(m.sections)} section${m.sections === 1 ? '' : 's'}`} />
@@ -75,7 +78,25 @@ export default function CoursePage() {
       </Panel>
       </div>
 
-      <Panel title="Students" count={students.length}>
+      {notInCanvas.length > 0 && (
+        <Panel title="Registered in CampusCE, not in Canvas yet" count={notInCanvas.length}>
+          <Table
+            rows={notInCanvas}
+            rowKey={r => r.id}
+            columns={[
+              { label: 'Student', render: r => (r.user_id ? L.person(r.user_id, r.student) : r.student || '—') },
+              { label: 'CampusCE #', render: r => (r.ce_number ? <span className="font-mono text-xs">{r.ce_number}</span> : '—'), nowrap: true },
+              { label: 'Status', render: r => <StatusBadge status={r.state} /> },
+              { label: 'Registered', render: r => fmtDate(r.registered_at), nowrap: true },
+            ]}
+          />
+          <p className="px-5 py-3 text-xs text-zinc-500 border-t border-surface-3">
+            They are counted above. Their progress appears once Canvas has their enrollment and the next ADS pull and push bring it in.
+          </p>
+        </Panel>
+      )}
+
+      <Panel title="Students in Canvas" count={students.length}>
         <Table
           rows={students}
           rowKey={r => r.enrollment_id}
@@ -105,7 +126,7 @@ export default function CoursePage() {
             { label: 'Status', render: r => <StatusBadge status={r.status} /> },
             { label: 'Points', num: true, render: r => fmtNum(r.points) },
             { label: 'Due', render: r => fmtDate(r.due), nowrap: true },
-            { label: 'Turned in', num: true, render: r => `${fmtNum(r.submissions)} / ${fmtNum(m.students)}`, nowrap: true },
+            { label: 'Turned in', num: true, render: r => `${fmtNum(r.submissions)} / ${fmtNum(students.length)}`, nowrap: true },
             { label: 'Avg score', num: true, render: r => fmtNum(r.avg_score) },
           ]}
         />

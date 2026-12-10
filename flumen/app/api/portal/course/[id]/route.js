@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { q } from '@/lib/db';
 import { studentProgress, progressMetrics, instructorsOfCourse } from '@/lib/portal-queries';
 import { GROUPS, groupExpr } from '@/lib/portal';
+import { notTestReg } from '@/lib/exclusions';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +20,8 @@ export async function GET(request, { params }) {
     if (course.rows.length === 0) return NextResponse.json({ error: 'Course not found' }, { status: 404 });
     course.rows[0].program = GROUPS[course.rows[0].program_key]?.label || null;
 
-    const [students, instructors, sections, assignments, totals] = await Promise.all([
+    // CampusCE registrations of this course: the source of truth for who is enrolled (Canvas supplies progress)
+    const [students, instructors, sections, assignments, totals, regs] = await Promise.all([
       studentProgress(id),
       instructorsOfCourse(id),
       q(`SELECT s.id, s.name, CASE s.workflow_state WHEN 'active' THEN 'Active' ELSE s.workflow_state END AS status,
@@ -39,12 +41,31 @@ export async function GET(request, { params }) {
       q(`SELECT (SELECT count(*) FROM dbo.canvas_quizzes WHERE context_id = $1 AND context_type = 'Course' AND workflow_state <> 'deleted') AS quizzes,
                 (SELECT count(*) FROM dbo.canvas_submissions WHERE course_id = $1 AND workflow_state = 'graded') AS graded_submissions,
                 (SELECT count(*) FROM dbo.canvas_submissions WHERE course_id = $1 AND workflow_state IN ('submitted', 'pending_review')) AS awaiting_grading`, [id]),
+      q(`SELECT r.id, r.canvas_user_id AS user_id, r.student, r.ce_number, r.state, r.registered_at, r.dropped_at, r.completed_at,
+                r.canvas_enrollment_id, r.canvas_state, (r.counted AND ${notTestReg('r')}) AS real
+         FROM cce.registrations r WHERE r.course_id = $1 ORDER BY r.registered_at DESC`, [id]),
     ]);
+
+    const real = regs.rows.filter(r => r.real);
+    const fromCampusCE = regs.rows.length > 0;   // a Canvas-only course (no CampusCE registrations) keeps Canvas counts
+    const enrolledRegs = real.filter(r => r.state !== 'Dropped');
+    const enrolment = fromCampusCE ? {
+      source: 'campusce',
+      students: enrolledRegs.length,
+      students_active: real.filter(r => r.state === 'Active').length,
+      students_completed: real.filter(r => r.state === 'Completed').length,
+      students_dropped: real.filter(r => r.state === 'Dropped').length,
+      canvas_students: students.rows.length,
+    } : { source: 'canvas' };
+    // registered in CampusCE but with no live enrollment in Canvas (not provisioned yet, or the Canvas copy is behind)
+    const notInCanvas = enrolledRegs.filter(r => !r.canvas_enrollment_id || r.canvas_state === 'deleted')
+      .map(({ real: _r, canvas_enrollment_id: _e, ...r }) => r);
 
     return NextResponse.json({
       course: course.rows[0],
       metrics: {
         ...progressMetrics(students.rows),
+        ...enrolment,
         instructors: instructors.rows.length,
         sections: sections.rows.length,
         assignments: assignments.rows.length,
@@ -57,6 +78,7 @@ export async function GET(request, { params }) {
       sections: sections.rows,
       assignments: assignments.rows,
       students: students.rows,
+      not_in_canvas: notInCanvas,
     });
   } catch (err) {
     return NextResponse.json({ error: 'Could not load this course right now.' }, { status: 500 });

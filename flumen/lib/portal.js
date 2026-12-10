@@ -17,7 +17,14 @@ export const RNUM_JOIN = (userAlias = 'u', alias = 'rn') => idJoin(alias, 'r_num
 
 import { notTest, notTestReg } from '@/lib/exclusions';
 
-const SUB_STUDENTS = `(SELECT count(*) FROM dbo.canvas_enrollments e WHERE e.course_id = c.id AND e.type = 'StudentEnrollment' AND e.workflow_state = 'active')`;
+const CANVAS_STUDENTS = `(SELECT count(*) FROM dbo.canvas_enrollments e WHERE e.course_id = c.id AND e.type = 'StudentEnrollment' AND e.workflow_state = 'active')`;
+/**
+ * Active students of course c. CampusCE is the source of truth for who is enrolled, so a course sold through CampusCE
+ * counts its Active registrations (Canvas may lag behind the ADS pull or keep people CampusCE dropped). A course with
+ * no CampusCE registrations at all (CCFCS and other Canvas-only courses) keeps its Canvas count.
+ */
+const SUB_STUDENTS = () => `coalesce((SELECT CASE WHEN count(*) > 0 THEN count(*) FILTER (WHERE r.counted AND r.state = 'Active' AND ${notTestReg('r')}) END
+  FROM cce.registrations r WHERE r.course_id = c.id), ${CANVAS_STUDENTS})`;
 const SUB_TEACHERS = `(SELECT count(DISTINCT e.user_id) FROM dbo.canvas_enrollments e WHERE e.course_id = c.id AND e.type = 'TeacherEnrollment' AND e.workflow_state = 'active')`;
 
 const COURSE_STATE = `CASE c.workflow_state WHEN 'available' THEN 'Published' WHEN 'claimed' THEN 'Unpublished' WHEN 'completed' THEN 'Concluded' ELSE c.workflow_state END`;
@@ -71,11 +78,11 @@ export const scopeCond = (scope, a = 'c') => (scope === 'all' ? '' : `${a}.sis_s
 export const groupLabelExpr = (a = 'c') =>
   `CASE ${groupExpr(a)} ${Object.entries(GROUPS).map(([k, g]) => `WHEN '${k}' THEN '${g.label.replace(/'/g, "''")}'`).join(' ')} END`;
 
-const personDerived = (type, group, scope) => `(
+const canvasPeople = (type, group, scope) => `(
   SELECT u.id, u.name, u.sortable_name, cen.ce_number,
          count(*) AS enrollments,
          count(*) FILTER (WHERE e.workflow_state = 'active') AS active_enrollments,
-         count(*) FILTER (WHERE e.workflow_state = 'inactive') AS inactive_enrollments,
+         CASE WHEN count(*) FILTER (WHERE e.workflow_state = 'active') > 0 THEN 'Active' ELSE 'Inactive' END AS status,
          max(e.last_activity_at) AS last_activity
   FROM dbo.canvas_enrollments e
   JOIN dbo.canvas_users u ON u.id = e.user_id
@@ -87,16 +94,50 @@ const personDerived = (type, group, scope) => `(
     ${scopeCond(scope) ? `AND ${scopeCond(scope)}` : ''}
   GROUP BY u.id, u.name, u.sortable_name, cen.ce_number) p`;
 
+/**
+ * Students, counted the way CampusCE counts them: one row per person with their registrations (registered or dropped,
+ * test registrations left out). Courses = registrations that were not dropped; Active courses = still in progress.
+ * People in Canvas-only courses (no CampusCE registration for the course at all, e.g. CCFCS) come from Canvas, so
+ * they still appear. id is the Canvas login (for the link); someone not in Canvas yet has none.
+ */
+const studentPeople = (group, scope) => `(
+  SELECT max(x.uid) AS id, max(x.name) AS name, max(x.sortable) AS sortable_name, max(x.ce) AS ce_number,
+         count(DISTINCT x.course) FILTER (WHERE x.state <> 'Dropped') AS enrollments,
+         count(DISTINCT x.course) FILTER (WHERE x.state = 'Active') AS active_enrollments,
+         CASE WHEN bool_or(x.state = 'Active') THEN 'Active' WHEN bool_or(x.state = 'Completed') THEN 'Completed'
+              WHEN bool_or(x.state = 'Inactive') THEN 'Inactive' ELSE 'Dropped' END AS status,
+         max(x.last_activity) AS last_activity
+  FROM (
+    SELECT coalesce(r.canvas_user_id::text, r.student_key) AS who, r.canvas_user_id AS uid, coalesce(r.student, r.student_key) AS name,
+           coalesce((SELECT cu.sortable_name FROM dbo.canvas_users cu WHERE cu.id = r.canvas_user_id), r.student, r.student_key) AS sortable,
+           r.ce_number AS ce, coalesce(r.course_id::text, r.sku, r.title) AS course, r.state, r.last_activity_at AS last_activity
+    FROM cce.registrations r
+    WHERE r.counted AND ${notTestReg('r')} ${group ? `AND ${groupExpr('r')} = '${group}'` : ''}
+    UNION ALL
+    SELECT u.id::text, u.id, u.name, u.sortable_name, cen.ce_number, c.id::text,
+           CASE e.workflow_state WHEN 'active' THEN 'Active' WHEN 'completed' THEN 'Completed' ELSE 'Inactive' END, e.last_activity_at
+    FROM dbo.canvas_enrollments e
+    JOIN dbo.canvas_users u ON u.id = e.user_id
+    JOIN dbo.canvas_courses c ON c.id = e.course_id AND c.workflow_state <> 'deleted'
+    ${CE_JOIN('u')}
+    WHERE e.type = 'StudentEnrollment' AND e.workflow_state NOT IN ('deleted', 'rejected') AND ${notTest('e')}
+      AND NOT EXISTS (SELECT 1 FROM cce.registrations r2 WHERE r2.course_id = c.id)
+      ${group ? `AND ${groupExpr('c')} = '${group}'` : ''}
+      ${scopeCond(scope) ? `AND ${scopeCond(scope)}` : ''}
+  ) x
+  GROUP BY x.who) p`;
+
 const personType = (title, type, noun) => ({
   title,
-  from: (group, scope) => personDerived(type, group, scope),
+  from: (group, scope) => (type === 'StudentEnrollment' ? studentPeople(group, scope) : canvasPeople(type, group, scope)),
   where: 'TRUE',
-  select: `p.id, p.name, p.ce_number,
-           CASE WHEN p.active_enrollments > 0 THEN 'Active' ELSE 'Inactive' END AS status,
+  select: `p.id, p.name, p.ce_number, p.status,
            p.enrollments AS courses, p.active_enrollments AS active_courses,
            p.last_activity`,
-  statusExpr: `CASE WHEN p.active_enrollments > 0 THEN 'active' ELSE 'inactive' END`,
-  statuses: [{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }],
+  statusExpr: `lower(p.status)`,
+  statuses: type === 'StudentEnrollment'
+    ? [{ value: 'active', label: 'Active' }, { value: 'completed', label: 'Completed' }, { value: 'dropped', label: 'Dropped' }, { value: 'inactive', label: 'Inactive' }]
+    : [{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }],
   search: ['p.name', 'p.ce_number'],
   columns: [
     { key: 'name', label: noun },
@@ -116,9 +157,12 @@ export const TYPES = {
     title: 'Courses',
     from: 'dbo.canvas_courses c',
     where: `c.workflow_state <> 'deleted'`,
-    select: `c.id, c.name, c.course_code AS code, c.sis_source_id AS sku, ${COURSE_STATE} AS status,
+    // a getter: the test-registration filter inside SUB_STUDENTS reads the exclusions file on every request
+    get select() {
+      return `c.id, c.name, c.course_code AS code, c.sis_source_id AS sku, ${COURSE_STATE} AS status,
              ${groupExpr('c')} AS program_key, ${groupLabelExpr('c')} AS program,
-             ${SUB_STUDENTS} AS students, ${SUB_TEACHERS} AS instructors, c.created_at AS created`,
+             ${SUB_STUDENTS()} AS students, ${SUB_TEACHERS} AS instructors, c.created_at AS created`;
+    },
     statusExpr: 'c.workflow_state',
     statuses: [
       { value: 'available', label: 'Published' },
