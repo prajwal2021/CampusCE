@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { q } from '@/lib/db';
 import { TYPES, GROUPS, groupExpr, scopeCond, escapeLike } from '@/lib/portal';
 import { notTest, includeTests } from '@/lib/exclusions';
+import { CCE_TYPES } from '@/lib/cce-lists';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,7 +10,7 @@ export async function GET(request) {
   try {
     const sp = new URL(request.url).searchParams;
     const type = sp.get('type');
-    const def = TYPES[type];
+    const def = TYPES[type] || CCE_TYPES[type];
     if (!def) return NextResponse.json({ error: 'Unknown list' }, { status: 404 });
 
     const offset = Math.max(0, parseInt(sp.get('offset') || '0') || 0);

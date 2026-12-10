@@ -1,0 +1,139 @@
+'use client';
+
+import { Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { CheckCircle2, GraduationCap, Award, BookOpen, Timer, Percent } from 'lucide-react';
+import { useFetch, ErrorBox, Loading, PageShell, PageHeader, fmtNum, fmtDateTime } from '@/components/portal';
+import { ReportRegistry, useRegistry, ReportCard, TrendChart, Bars, ShareBars, Kpi, ExportMenu, fmtPeriod } from '@/components/charts';
+import { FilterBar, useFilters, describe } from '@/components/filters';
+import { useChartColors } from '@/components/theme';
+import ListTable from '@/components/ListTable';
+import { downloadExcel, downloadPDF } from '@/lib/export';
+
+const pct = v => (v === null || v === undefined ? '—' : `${v}%`);
+
+function ExportAll({ title, filters, dataAsOf }) {
+  const reg = useRegistry();
+  return (
+    <ExportMenu label="Export dashboard"
+      onPDF={() => downloadPDF({ title, reports: reg.all(), filters, dataAsOf })}
+      onExcel={() => downloadExcel({ title, sheets: reg.all(), filters, dataAsOf })} />
+  );
+}
+
+function Dashboard() {
+  const { f, set, query, scope } = useFilters();
+  const sp = useSearchParams();
+  const type = sp.get('type') || '';
+  const { data: d, error, loading } = useFetch(`/portal/completions?${query}${type ? `&type=${encodeURIComponent(type)}` : ''}`);
+  const c = useChartColors();
+
+  if (error) return <PageShell><ErrorBox message={error} /></PageShell>;
+  const programs = d?.programs || [];
+  const courses = d?.courses || [];
+  const label = [describe(f, { programs, courses, scope }), type && `Type: ${type}`].filter(Boolean).join(' · ');
+
+  const header = (
+    <PageHeader eyebrow="Insights" title="Course completions"
+      description="Who has completed which courses and microcertificates in CampusCE, how long it took them and how many finish. The date range applies to the completion date."
+      actions={d && <ExportAll title="Course completions" filters={label} dataAsOf={d.data_as_of} />} />
+  );
+  if (!d && loading) return <PageShell>{header}<Loading /></PageShell>;
+
+  const k = d.kpis;
+  // the list shows the same completions: date range on the completion date, type as its status filter
+  const listExtra = new URLSearchParams({ ...(f.from && { from: f.from }), ...(f.to && { to: f.to }), ...(f.course && { course: f.course }), ...(f.tests && { tests: 'include' }) }).toString();
+  const typeSelect = (
+    <label className="flex flex-col gap-1">
+      <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Type</span>
+      <select className="select" value={type} onChange={e => set({ type: e.target.value })}>
+        <option value="">All types</option>
+        {d.types.map(t => <option key={t} value={t}>{t === 'Course' ? 'Other courses' : `${t}s`}</option>)}
+      </select>
+    </label>
+  );
+
+  return (
+    <PageShell>
+      {header}
+      <FilterBar f={f} set={set} programs={programs} courses={courses} right={typeSelect} />
+
+      <div className={loading ? 'opacity-60 transition-opacity space-y-6' : 'space-y-6'}>
+        <div className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
+          <Kpi label="Completions" icon={CheckCircle2} value={fmtNum(k.completions)} sub="Courses completed in the date range" />
+          <Kpi label="Students who completed" icon={GraduationCap} value={fmtNum(k.completers)}
+            sub={k.completers ? `${(k.completions / k.completers).toFixed(1)} courses each` : null} />
+          <Kpi label="Microcertificates" icon={Award} value={fmtNum(k.microcertificates)} onClick={() => set({ type: 'Microcertificate' })} sub="Completed microcertificates" />
+          <Kpi label="CLA short courses" icon={BookOpen} value={fmtNum(k.short_courses)} onClick={() => set({ type: 'Short course' })} sub="Career Learning Academy short courses" />
+          <Kpi label="Completion rate" icon={Percent} value={pct(k.completion_rate)} sub={`${fmtNum(k.enrolled)} enrollments in these courses, any date`} />
+          <Kpi label="Median time to complete" icon={Timer} value={k.median_days === null ? '—' : `${fmtNum(k.median_days)} days`}
+            sub={k.after_access ? `${fmtNum(k.after_access)} completed after access ended` : 'From registration to completion'} />
+        </div>
+
+        <ReportCard title="Completions over time" subtitle="By completion date and type" filters={label} dataAsOf={d.data_as_of}
+          table={{ columns: [{ key: 'period', label: 'Period', fmt: v => fmtPeriod(v, f.grain, true) }, { key: 'microcertificate', label: 'Microcertificates', num: true }, { key: 'short_course', label: 'Short courses', num: true }, { key: 'course', label: 'Other courses', num: true }, { key: 'total', label: 'Total', num: true }], rows: d.trend }}>
+          <TrendChart data={d.trend} grain={f.grain} kind="bar" stacked height={300}
+            series={[{ key: 'microcertificate', label: 'Microcertificates', slot: 2 }, { key: 'short_course', label: 'Short courses', slot: 1 }, { key: 'course', label: 'Other courses', slot: 0 }]} />
+        </ReportCard>
+
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+          <ReportCard className="xl:col-span-2" title="By type" subtitle="Every enrollment in scope (any date): how many completed, are still in progress or dropped"
+            filters={label} dataAsOf={d.data_as_of}
+            table={{ columns: [{ key: 'label', label: 'Type' }, { key: 'enrolled', label: 'Enrolled', num: true }, { key: 'completed', label: 'Completed', num: true }, { key: 'active', label: 'In progress', num: true }, { key: 'dropped', label: 'Dropped', num: true }, { key: 'rate', label: 'Completion %', num: true, fmt: pct }], rows: d.by_type }}>
+            <Bars data={d.by_type} horizontal catWidth={160} stacked labels
+              series={[{ key: 'completed', label: 'Completed', slot: 2 }, { key: 'active', label: 'In progress', slot: 1 }, { key: 'dropped', label: 'Dropped', slot: 0 }]}
+              onClick={x => { const t = x?.payload?.label || x?.label; if (t) set({ type: t }); }} />
+          </ReportCard>
+          <ReportCard title="Time to complete" subtitle="From registration to completion" filters={label} dataAsOf={d.data_as_of} minH={220}
+            table={{ columns: [{ key: 'label', label: 'Took' }, { key: 'value', label: 'Completions', num: true }], rows: d.speed }}>
+            <div className="pt-2"><ShareBars items={d.speed} colors={[c.series[2], c.series[1], c.series[0], c.series[3], c.axis]} /></div>
+          </ReportCard>
+        </div>
+
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+          <ReportCard title="By program" subtitle="Completions in the date range" filters={label} dataAsOf={d.data_as_of}
+            table={{ columns: [{ key: 'label', label: 'Program' }, { key: 'completions', label: 'Completions', num: true }, { key: 'completers', label: 'Students', num: true }], rows: d.by_program }}>
+            <Bars data={d.by_program} horizontal catWidth={210} labels series={[{ key: 'completions', label: 'Completions' }]} />
+          </ReportCard>
+          <ReportCard title="Courses completed per student" subtitle="Students by how many courses they completed in the date range" filters={label} dataAsOf={d.data_as_of}
+            table={{ columns: [{ key: 'label', label: 'Completed' }, { key: 'value', label: 'Students', num: true }], rows: d.per_person }}>
+            <Bars data={d.per_person} labels series={[{ key: 'value', label: 'Students' }]} height={260} />
+          </ReportCard>
+        </div>
+
+        <ReportCard title="By course" subtitle="Courses (SKUs) with completions or students in progress; every enrollment in scope, any date"
+          filters={label} dataAsOf={d.data_as_of}
+          table={{ columns: [
+            { key: 'name', label: 'Course', link: { key: 'id', href: r => `/course/${r.id}` } }, { key: 'sku', label: 'SKU' }, { key: 'type', label: 'Type' },
+            { key: 'enrolled', label: 'Enrolled', num: true }, { key: 'completed', label: 'Completed', num: true }, { key: 'active', label: 'In progress', num: true },
+            { key: 'dropped', label: 'Dropped', num: true }, { key: 'rate', label: 'Completion %', num: true, fmt: pct }, { key: 'median_days', label: 'Median days', num: true },
+          ], rows: d.by_course }}>
+          <Bars data={d.by_course.slice(0, 15)} category="name" horizontal catWidth={320} stacked
+            series={[{ key: 'completed', label: 'Completed', slot: 2 }, { key: 'active', label: 'In progress', slot: 1 }, { key: 'dropped', label: 'Dropped', slot: 0 }]}
+            onClick={x => { const id = x?.payload?.id || x?.id; if (id) set({ course: String(id) }); }} />
+        </ReportCard>
+
+        <div className="space-y-3">
+          <div>
+            <h2 className="section-title">Students who completed</h2>
+            <p className="text-xs text-zinc-500 mt-0.5">One row per completed course, matching the filters above. Use the Type filter in the list for microcertificates, search by name, CampusCE # or SKU, and export every matching row.</p>
+          </div>
+          <ListTable key={`${scope}-${f.group}-${listExtra}-${type}`} type="completions" group={f.group} extra={listExtra}
+            initialStatus={type} initialSort="completed" initialDir="desc" filtersLabel={label} />
+        </div>
+
+        {d.data_as_of && <p className="text-xs text-zinc-500">CampusCE data as of {fmtDateTime(d.data_as_of)} CST (synced every 5 minutes). Completed means CampusCE has a completion date or a grade for the registration; when it has only a grade, the completion date is when CampusCE last changed it. Microcertificates are the CLA microcertificates (90x, 91x, 92x ending in 0 or 7), the MC sections and any CampusCE course titled MicroCertificate. Canvas scores come from the linked Canvas enrollment.</p>}
+      </div>
+    </PageShell>
+  );
+}
+
+export default function CompletionsPage() {
+  return (
+    <Suspense fallback={null}>
+      <ReportRegistry>
+        <Dashboard />
+      </ReportRegistry>
+    </Suspense>
+  );
+}

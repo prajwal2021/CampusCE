@@ -47,3 +47,34 @@ export const coursesSql = where => `
   FROM ${REG} WHERE ${where} AND r.course_id IS NOT NULL GROUP BY 1 ORDER BY 2 LIMIT 500`;
 
 export const rate = (n, d) => (d ? Math.round((1000 * n) / d) / 10 : null);
+
+/**
+ * What kind of offering a registration is: a microcertificate (CLA x0/x7 SKUs, the 10K MC sections, or a CampusCE title
+ * that says so), a CLA short course (x1 to x6), or any other course.
+ */
+export const KIND_EXPR = (a = 'r') => `CASE
+  WHEN ${a}.sku ~ '^9[0-2][07][.]' OR ${a}.title ~* 'micro-?cert' OR ${a}.name ~* '-MC[0-9]+([^0-9]|$)' THEN 'Microcertificate'
+  WHEN ${a}.sku ~ '^9[0-2][1-6][.]' THEN 'Short course'
+  ELSE 'Course' END`;
+export const KINDS = ['Microcertificate', 'Short course', 'Course'];
+
+/** When a completed registration finished: CampusCE's completion date, or (grade only) when it was last changed. */
+export const DONE_AT = (a = 'r') => `coalesce(${a}.completed_at, ${a}.modified_at)`;
+
+/**
+ * Where a registration stands against its CampusCE access end date (dropped registrations are left out by callers):
+ *   Expired, completed      access has ended and the course was completed
+ *   Expired, not completed  access ended before the student completed
+ *   Expiring in 30 days     not completed and access ends within 30 days
+ *   Access open             not completed, access ends later
+ *   Completed, access open  completed and access has not ended yet
+ *   No access date          CampusCE has no access end date for it
+ */
+export const ACCESS_BUCKET = (a = 'r') => `CASE
+  WHEN ${a}.access_end_at IS NULL THEN 'No access date'
+  WHEN ${a}.access_end_at < now() AND ${a}.state = 'Completed' THEN 'Expired, completed'
+  WHEN ${a}.access_end_at < now() THEN 'Expired, not completed'
+  WHEN ${a}.state = 'Completed' THEN 'Completed, access open'
+  WHEN ${a}.access_end_at < now() + interval '30 days' THEN 'Expiring in 30 days'
+  ELSE 'Access open' END`;
+export const ACCESS_BUCKETS = ['Expired, not completed', 'Expired, completed', 'Expiring in 30 days', 'Access open', 'Completed, access open', 'No access date'];

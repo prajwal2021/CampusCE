@@ -17,13 +17,13 @@ const KIND = { course: 'course', person: 'person', section: 'section', assignmen
  * Searchable, sortable, infinitely scrolling list backed by /api/portal/list.
  * extra: additional query string (date range, course...) appended to every request.
  */
-export default function ListTable({ type, group = '', extra = '', initialSort = null, initialDir = 'asc', onMeta, header, filtersLabel }) {
+export default function ListTable({ type, group = '', extra = '', initialSort = null, initialDir = 'asc', initialStatus = '', onMeta, header, filtersLabel }) {
   const { scope } = useScope();
   const [meta, setMeta] = useState(null);
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
   const [q, setQ] = useState('');
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState(initialStatus);
   const [sort, setSort] = useState(initialSort);
   const [dir, setDir] = useState(initialDir);
   const [loading, setLoading] = useState(true);
