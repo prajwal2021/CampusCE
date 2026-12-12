@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Menu } from 'lucide-react';
 import AppNav from '@/components/AppNav';
 import GlobalSearch from '@/components/GlobalSearch';
+import LastRefresh from '@/components/LastRefresh';
 import { ScopeProvider, ScopeToggle, ProgramSelect } from '@/components/scope';
 
 export default function PortalLayout({ children }) {
@@ -20,6 +21,7 @@ export default function PortalLayout({ children }) {
               </button>
               <GlobalSearch />
               <div className="ml-auto flex items-center gap-3 shrink-0">
+                <div className="hidden sm:block"><LastRefresh /></div>
                 <ProgramSelect />
                 <div className="hidden sm:block"><ScopeToggle /></div>
               </div>
