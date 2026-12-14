@@ -39,9 +39,7 @@ export async function GET(request) {
                        coalesce(sum(${AMT}), 0)::float AS charged,
                        count(*) FILTER (WHERE ${PAY} = 'Paid')::int AS paid, coalesce(sum(${AMT}) FILTER (WHERE ${PAY} = 'Paid'), 0)::float AS paid_amt,
                        count(*) FILTER (WHERE ${PAY} = 'Balance due')::int AS due, coalesce(sum(r.order_balance) FILTER (WHERE ${PAY} = 'Balance due'), 0)::float AS due_amt,
-                       ${STATUS_COLS},
-                       round(avg(extract(epoch FROM ${FEE_AT('f')} - r.registered_at) / 86400) FILTER (WHERE ${FEE_AT('f')} > r.registered_at + interval '1 day')::numeric)::int AS avg_days_to_extend,
-                       count(*) FILTER (WHERE ${FEE_AT('f')} <= r.registered_at + interval '1 day')::int AS at_registration
+                       ${STATUS_COLS}
                 FROM ${FEE_FROM} WHERE ${where(p)}`),
       run(p => `SELECT ${ST} AS label, count(*)::int AS value FROM ${FEE_FROM} WHERE ${where(p)} GROUP BY 1`),
       run(p => `SELECT ${PAY} AS label, count(*)::int AS value, coalesce(sum(${AMT}), 0)::float AS amount FROM ${FEE_FROM} WHERE ${where(p)} GROUP BY 1`),

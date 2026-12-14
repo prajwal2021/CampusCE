@@ -2,7 +2,7 @@
 
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { CalendarPlus, CircleDollarSign, PlayCircle, CalendarX2, CheckCircle2, Clock } from 'lucide-react';
+import { CalendarPlus, CircleDollarSign, PlayCircle, CalendarX2, CheckCircle2, XCircle } from 'lucide-react';
 import { useFetch, ErrorBox, Loading, PageShell, PageHeader, fmtNum, fmtDate, fmtDateTime } from '@/components/portal';
 import { ReportRegistry, useRegistry, ReportCard, TrendChart, Bars, ShareBars, Kpi, ExportMenu, fmtPeriod } from '@/components/charts';
 import { FilterBar, useFilters, describe } from '@/components/filters';
@@ -84,9 +84,9 @@ function Dashboard() {
           <Kpi label="Expired, not completed" icon={CalendarX2} value={fmtNum(k.expired)} onClick={() => show('Expired, not completed')}
             sub="Extended access has run out" />
           <Kpi label="Completed" icon={CheckCircle2} value={fmtNum(k.completed)} onClick={() => show('Completed')}
-            sub={`${fmtNum(k.dropped)} dropped or cancelled${k.not_paid ? ` · ${fmtNum(k.not_paid)} not paid` : ''}`} />
-          <Kpi label="Time to extend" icon={Clock} value={k.avg_days_to_extend === null ? '—' : `${fmtNum(k.avg_days_to_extend)} days`}
-            sub={k.at_registration ? `Average after registering · ${fmtNum(k.at_registration)} extended at registration` : 'Average from registering to extending'} />
+            sub="Completed after extending" />
+          <Kpi label="Dropped or cancelled" icon={XCircle} value={fmtNum(k.dropped + k.not_paid)} onClick={() => show('Dropped or cancelled')}
+            sub={k.not_paid ? `${fmtNum(k.not_paid)} never paid` : 'Extension charge not kept'} />
         </div>
 
         <div className="space-y-3" id="extension-records">
