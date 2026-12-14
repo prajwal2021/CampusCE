@@ -3,7 +3,7 @@
  * Same shape as the TYPES entries in lib/portal.js; `select` is a getter so the SQL is built at request time.
  */
 import { notTestReg } from '@/lib/exclusions';
-import { KIND_EXPR, KINDS, DONE_AT, ACCESS_BUCKET, ACCESS_BUCKETS, RESULT_EXPR, RESULTS } from '@/lib/cce';
+import { KIND_EXPR, KINDS, DONE_AT, ACCESS_BUCKET, ACCESS_BUCKETS, RESULT_EXPR, RESULTS, FEE_FROM, FEE_AT, FEE_CAT, FEE_CATS, FEE_PAY } from '@/lib/cce';
 
 const opts = list => list.map(v => ({ value: v, label: v }));
 // Canvas final score of the enrollment the registration is linked to
@@ -96,6 +96,47 @@ export const CCE_TYPES = {
             access_ends: 'r.access_end_at', access_days: 'access_days', completed: 'completed', canvas_score: 'canvas_score',
             last_activity: 'r.last_activity_at', type: 'type', unit: 'r.unit' },
     defaultSort: 'access_ends',
+    defaultDir: 'desc',
+  }),
+
+  // fee and discount lines (extensions, retake fees, scholarships...) on registrations; status filter is the category
+  fees: regList({
+    title: 'Fees and discounts',
+    from: FEE_FROM,
+    where: 'TRUE',
+    get dateCol() { return FEE_AT('f'); },
+    get select() {
+      return `concat_ws('-', f.orderdetailid, f.itemid, f.feediscountcode, f.discountfeetype) AS id, r.canvas_user_id AS user_id, r.course_id, r.student, r.ce_number,
+              r.name AS course, r.sku, ${FEE_CAT('f')} AS category, f.title AS item, f.descr AS description,
+              f.discountfeeamount::float AS amount, ${FEE_AT('f')} AS added, r.order_number, r.status AS registration,
+              ${FEE_PAY('r')} AS payment, r.order_paid::float AS order_paid, r.order_balance::float AS order_balance,
+              nullif(f.promocodeused, '') AS promo_code, ${KIND_EXPR('r')} AS type, r.unit`;
+    },
+    get statusExpr() { return FEE_CAT('f'); },
+    statuses: opts(FEE_CATS),
+    search: ['r.student', 'r.ce_number', 'r.name', 'r.sku', 'f.title', 'f.descr', 'r.order_number::text', 'r.unit'],
+    columns: [
+      { key: 'student', label: 'Student' },
+      { key: 'ce_number', label: 'CampusCE #', mono: true },
+      { key: 'course', label: 'Course', courseLink: true },
+      { key: 'sku', label: 'SKU', mono: true },
+      { key: 'category', label: 'Category' },
+      { key: 'item', label: 'Fee or discount' },
+      { key: 'description', label: 'Description' },
+      { key: 'amount', label: 'Amount', money: true },
+      { key: 'added', label: 'Added', date: true },
+      { key: 'payment', label: 'Order payment', badge: true },
+      { key: 'order_paid', label: 'Order paid', money: true },
+      { key: 'order_balance', label: 'Order balance', money: true },
+      { key: 'order_number', label: 'Order #', mono: true },
+      { key: 'registration', label: 'Registration' },
+      { key: 'promo_code', label: 'Promo code', mono: true },
+      { key: 'unit', label: 'Unit' },
+    ],
+    sort: { student: 'r.student', ce_number: 'r.ce_number', course: 'r.name', sku: 'r.sku', category: 'category', item: 'f.title',
+            description: 'f.descr', amount: 'amount', added: 'added', payment: 'payment', order_paid: 'order_paid',
+            order_balance: 'order_balance', order_number: 'r.order_number', registration: 'r.status', promo_code: 'promo_code', unit: 'r.unit' },
+    defaultSort: 'added',
     defaultDir: 'desc',
   }),
 };

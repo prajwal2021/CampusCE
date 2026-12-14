@@ -76,9 +76,9 @@ export function ErrorBox({ message, back = '/' }) {
 
 /* ---------- small building blocks ---------- */
 
-const GOOD = ['Active', 'Published', 'Graded', 'Completed', 'Concluded', 'Expired, completed', 'Completed, access open', 'Access open'];
-const WAIT = ['Submitted', 'Pending review', 'Invited', 'Expiring in 30 days'];
-const BAD = ['Inactive', 'Unpublished', 'Not submitted', 'Expired, not completed'];
+const GOOD = ['Active', 'Published', 'Graded', 'Completed', 'Concluded', 'Expired, completed', 'Completed, access open', 'Access open', 'Paid'];
+const WAIT = ['Submitted', 'Pending review', 'Invited', 'Expiring in 30 days', 'No payment'];
+const BAD = ['Inactive', 'Unpublished', 'Not submitted', 'Expired, not completed', 'Balance due'];
 
 export function StatusBadge({ status }) {
   if (!status) return <span className="text-zinc-600">—</span>;

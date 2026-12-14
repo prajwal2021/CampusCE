@@ -87,3 +87,29 @@ export const ACCESS_BUCKET = (a = 'r') => `CASE
   WHEN ${a}.access_end_at < now() + interval '30 days' THEN 'Expiring in 30 days'
   ELSE 'Access open' END`;
 export const ACCESS_BUCKETS = ['Expired, not completed', 'Expired, completed', 'Expiring in 30 days', 'Access open', 'Completed, access open', 'No access date'];
+
+/**
+ * CampusCE fee and discount lines (FeeDiscount_ttu), one per charge or discount added to a registration.
+ * A line's registrationid is the registration's order detail id (cce.registrations.id).
+ *   category: Extension (CampusCE's "50% charge extending a course"), Retake fee, Registration fee, Certificate fee,
+ *             Other fee, Scholarship, Fee waiver, Discount.
+ *   payment:  where the registration's order stands (CampusCE keeps payments per order, not per fee line).
+ */
+export const FEE_FROM = `cce.feediscount_ttu f JOIN cce.registrations r ON r.id = f.registrationid`;
+export const FEE_AT = (a = 'f') => utc(`${a}.createddate`);
+export const FEE_CAT = (a = 'f') => `CASE
+  WHEN ${a}.discountfeetype = 'Fee' AND (${a}.descr ~* 'exten' OR ${a}.title ~* 'exten') THEN 'Extension'
+  WHEN ${a}.discountfeetype = 'Fee' AND ${a}.descr ~* 'retake' THEN 'Retake fee'
+  WHEN ${a}.discountfeetype = 'Fee' AND ${a}.descr ~* 'registration fee' THEN 'Registration fee'
+  WHEN ${a}.discountfeetype = 'Fee' AND ${a}.descr ~* 'certificate' THEN 'Certificate fee'
+  WHEN ${a}.discountfeetype = 'Fee' THEN 'Other fee'
+  WHEN ${a}.title ~* 'scholarship' THEN 'Scholarship'
+  WHEN ${a}.title ~* 'waiver' THEN 'Fee waiver'
+  ELSE 'Discount' END`;
+export const FEE_CATS = ['Extension', 'Retake fee', 'Registration fee', 'Certificate fee', 'Other fee', 'Scholarship', 'Fee waiver', 'Discount'];
+export const FEE_PAY = (r = 'r') => `CASE
+  WHEN ${r}.status IN ('Dropped', 'Dropped and Refunded', 'Cancelled', 'Not Registered') THEN 'Dropped or cancelled'
+  WHEN coalesce(${r}.order_balance, 0) > 0 THEN 'Balance due'
+  WHEN coalesce(${r}.order_paid, 0) > 0 THEN 'Paid'
+  ELSE 'No payment' END`;
+export const FEE_PAYS = ['Paid', 'Balance due', 'No payment', 'Dropped or cancelled'];
