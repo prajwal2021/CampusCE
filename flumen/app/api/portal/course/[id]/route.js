@@ -57,8 +57,10 @@ export async function GET(request, { params }) {
       students_dropped: real.filter(r => r.state === 'Dropped').length,
       canvas_students: students.rows.length,
     } : { source: 'canvas' };
-    // registered in CampusCE but with no live enrollment in Canvas (not provisioned yet, or the Canvas copy is behind)
-    const notInCanvas = enrolledRegs.filter(r => !r.canvas_enrollment_id || r.canvas_state === 'deleted')
+    // still in progress in CampusCE but with no live enrollment in Canvas (not provisioned yet, the Canvas copy is behind,
+    // or the CampusCE number doesn't match a Canvas login). Completed ones are left out: Canvas often removes or
+    // concludes enrollments after a course ends, so a missing one is expected there.
+    const notInCanvas = real.filter(r => r.state === 'Active' && (!r.canvas_enrollment_id || r.canvas_state === 'deleted'))
       .map(({ real: _r, canvas_enrollment_id: _e, ...r }) => r);
 
     return NextResponse.json({

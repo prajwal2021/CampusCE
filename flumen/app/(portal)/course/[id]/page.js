@@ -79,7 +79,7 @@ export default function CoursePage() {
       </div>
 
       {notInCanvas.length > 0 && (
-        <Panel title="Registered in CampusCE, not in Canvas yet" count={notInCanvas.length}>
+        <Panel title="In progress in CampusCE, not enrolled in Canvas" count={notInCanvas.length}>
           <Table
             rows={notInCanvas}
             rowKey={r => r.id}
@@ -91,7 +91,7 @@ export default function CoursePage() {
             ]}
           />
           <p className="px-5 py-3 text-xs text-zinc-500 border-t border-surface-3">
-            They are counted above. Their progress appears once Canvas has their enrollment and the next ADS pull and push bring it in.
+            They are counted above. Usually Canvas hasn't created their enrollment yet or the last ADS pull came before it; for older registrations, their CampusCE number may not match a Canvas login.
           </p>
         </Panel>
       )}
