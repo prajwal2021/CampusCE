@@ -16,6 +16,8 @@ export default function CoursePage() {
 
   const { course: c, metrics: m, instructors, sections, assignments, students } = data;
   const notInCanvas = data.not_in_canvas || [];
+  const exts = data.extensions || [];
+  const money = v => (v === null || v === undefined ? '—' : `$${Math.round(v).toLocaleString('en-US')}`);
 
   return (
     <PageShell>
@@ -92,6 +94,33 @@ export default function CoursePage() {
           />
           <p className="px-5 py-3 text-xs text-zinc-500 border-t border-surface-3">
             They are counted above. Usually Canvas hasn't created their enrollment yet or the last ADS pull came before it; for older registrations, their CampusCE number may not match a Canvas login.
+          </p>
+        </Panel>
+      )}
+
+      {exts.length > 0 && (
+        <Panel title="Extensions" count={exts.length}>
+          <Table
+            rows={exts}
+            rowKey={r => r.id}
+            columns={[
+              { label: 'Student', render: r => (r.user_id ? L.person(r.user_id, r.student) : r.student || '—') },
+              { label: 'CampusCE #', render: r => (r.ce_number ? <span className="font-mono text-xs">{r.ce_number}</span> : '—'), nowrap: true },
+              { label: 'Status', render: r => <StatusBadge status={r.status} /> },
+              { label: 'Extended on', render: r => fmtDate(r.extended), nowrap: true },
+              { label: 'Charge', num: true, render: r => money(r.amount) },
+              { label: 'Order payment', render: r => <StatusBadge status={r.payment} /> },
+              { label: 'Order balance', num: true, render: r => money(r.order_balance) },
+              { label: 'Access ends', render: r => fmtDate(r.access_end_at), nowrap: true },
+              { label: 'Days left', num: true, render: r => (r.days_left === null ? '—' : r.days_left < 0 ? 'Ended' : fmtNum(r.days_left)) },
+              { label: 'Completed', render: r => fmtDate(r.completed_at), nowrap: true },
+              { label: 'Grade', render: r => r.grade || '—' },
+              { label: 'Last Canvas activity', render: r => fmtDate(r.last_activity_at), nowrap: true },
+              { label: 'Order', render: r => <span className="font-mono text-xs">{r.order_number || '—'}</span>, nowrap: true },
+            ]}
+          />
+          <p className="px-5 py-3 text-xs text-zinc-500 border-t border-surface-3">
+            {fmtNum(exts.length)} extension{exts.length === 1 ? '' : 's'} · {money(exts.reduce((s, e) => s + (e.amount || 0), 0))} charged · {fmtNum(exts.filter(e => e.payment === 'Paid').length)} paid. The access end date is the extended one; payment is the order the extension sits on.
           </p>
         </Panel>
       )}
