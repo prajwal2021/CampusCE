@@ -2,7 +2,8 @@
 
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { CalendarPlus, Receipt, BadgePercent, AlertCircle, Users } from 'lucide-react';
+import Link from 'next/link';
+import { Receipt, BadgePercent, AlertCircle, Users } from 'lucide-react';
 import { useFetch, ErrorBox, Loading, PageShell, PageHeader, fmtNum, fmtDate, fmtDateTime } from '@/components/portal';
 import { ReportRegistry, useRegistry, ReportCard, TrendChart, Bars, ShareBars, Kpi, ExportMenu, fmtPeriod } from '@/components/charts';
 import { FilterBar, useFilters, describe } from '@/components/filters';
@@ -37,9 +38,9 @@ function Dashboard() {
   const label = [describe(f, { programs, courses, scope }), type && `Type: ${TYPE_LABEL[type] || type}`].filter(Boolean).join(' · ');
 
   const header = (
-    <PageHeader eyebrow="Insights" title="Fees & extensions"
-      description="Fee and discount lines CampusCE adds to registrations: course extensions (the 50% charge for extending a course), other fees such as retake, registration and certificate fees, and discounts and scholarships. The date range applies to the date the line was added."
-      actions={d && <ExportAll title="Fees and extensions" filters={label} dataAsOf={d.data_as_of} />} />
+    <PageHeader eyebrow="Insights" title="Fees & discounts"
+      description={<>Fee and discount lines CampusCE adds to registrations: retake, registration, certificate and other fees, and discounts and scholarships. The date range applies to the date the line was added. Course extensions have their own page: <Link href="/extensions" className="text-accent hover:underline">Extensions</Link>.</>}
+      actions={d && <ExportAll title="Fees and discounts" filters={label} dataAsOf={d.data_as_of} />} />
   );
   if (!d && loading) return <PageShell>{header}<Loading /></PageShell>;
 
@@ -67,10 +68,8 @@ function Dashboard() {
       <FilterBar f={f} set={set} programs={programs} courses={courses} right={typeSelect} />
 
       <div className={loading ? 'opacity-60 transition-opacity space-y-6' : 'space-y-6'}>
-        <div className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4">
-          <Kpi label="Course extensions" icon={CalendarPlus} value={fmtNum(k.ext_n)} onClick={() => show('Extension')}
-            sub={k.ext_n ? `${money(k.ext_amt)} charged · ${plural(k.ext_students, 'student')} · ${fmtNum(k.ext_paid)} paid${k.ext_due ? ` · ${fmtNum(k.ext_due)} with balance due` : ''}` : 'No extensions in this view'} />
-          <Kpi label="Other fees" icon={Receipt} value={fmtNum(k.fee_n)} onClick={() => show('')}
+        <div className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4">
+          <Kpi label="Fees" icon={Receipt} value={fmtNum(k.fee_n)} onClick={() => show('')}
             sub={`${money(k.fee_amt)} charged · ${plural(k.fee_students, 'student')} with any fee`} />
           <Kpi label="Fees on orders with a balance" icon={AlertCircle} value={fmtNum(k.fee_due_n)} onClick={k.fee_due_n ? () => show('') : undefined}
             sub={k.fee_due_n ? `${money(k.fee_due_amt)} in fees on unpaid orders` : 'Every fee order is settled'} />
@@ -83,11 +82,10 @@ function Dashboard() {
           <ReportCard className="xl:col-span-2" title="Fees and discounts over time" subtitle="Dollars by the period the line was added; discounts shown as the amount given"
             filters={label} dataAsOf={d.data_as_of}
             table={{ columns: [{ key: 'period', label: 'Added', fmt: v => fmtPeriod(v, f.grain, true) },
-              { key: 'ext_n', label: 'Extensions', num: true }, { key: 'ext_amt', label: 'Extension $', num: true, fmt: money },
-              { key: 'fee_n', label: 'Other fees', num: true }, { key: 'fee_amt', label: 'Other fee $', num: true, fmt: money },
+              { key: 'fee_n', label: 'Fees', num: true }, { key: 'fee_amt', label: 'Fee $', num: true, fmt: money },
               { key: 'disc_n', label: 'Discounts', num: true }, { key: 'disc_given', label: 'Discount $ given', num: true, fmt: money }], rows: trend }}>
             <TrendChart data={trend} grain={f.grain} kind="bar" height={300} valueFmt={money}
-              series={[{ key: 'ext_amt', label: 'Extensions', slot: 0 }, { key: 'fee_amt', label: 'Other fees', slot: 2 }, { key: 'disc_given', label: 'Discounts given', slot: 1 }]} />
+              series={[{ key: 'fee_amt', label: 'Fees', slot: 2 }, { key: 'disc_given', label: 'Discounts given', slot: 1 }]} />
           </ReportCard>
           <ReportCard title="Fee payment" subtitle="Fee lines by where the registration's order stands" filters={label} dataAsOf={d.data_as_of} minH={220}
             table={{ columns: [{ key: 'label', label: 'Order payment' }, { key: 'value', label: 'Fee lines', num: true }, { key: 'amount', label: 'Fee $', num: true, fmt: money }], rows: d.fee_payment }}>
@@ -102,16 +100,15 @@ function Dashboard() {
             onClick={x => { const l = x?.payload?.label || x?.label; if (l) show(l); }} />
         </ReportCard>
 
-        <ReportCard title="By course" subtitle="Courses (SKUs) with fee or discount lines, most extensions first" filters={label} dataAsOf={d.data_as_of}
+        <ReportCard title="By course" subtitle="Courses (SKUs) with fee or discount lines, most fees first" filters={label} dataAsOf={d.data_as_of}
           table={{ columns: [
             { key: 'name', label: 'Course', link: { key: 'id', href: r => `/course/${r.id}` } }, { key: 'sku', label: 'SKU' },
-            { key: 'ext_n', label: 'Extensions', num: true }, { key: 'ext_amt', label: 'Extension $', num: true, fmt: money },
-            { key: 'fee_n', label: 'Other fees', num: true }, { key: 'fee_amt', label: 'Other fee $', num: true, fmt: money },
+            { key: 'fee_n', label: 'Fees', num: true }, { key: 'fee_amt', label: 'Fee $', num: true, fmt: money },
             { key: 'disc_n', label: 'Discounts', num: true }, { key: 'disc_given', label: 'Discount $ given', num: true, fmt: money },
             { key: 'fee_balance_due', label: 'Fees with balance due', num: true },
           ], rows: byCourse }}>
           <Bars data={byCourse.slice(0, 15)} category="name" horizontal catWidth={320} stacked
-            series={[{ key: 'ext_n', label: 'Extensions', slot: 0 }, { key: 'fee_n', label: 'Other fees', slot: 2 }, { key: 'disc_n', label: 'Discounts', slot: 1 }]}
+            series={[{ key: 'fee_n', label: 'Fees', slot: 2 }, { key: 'disc_n', label: 'Discounts', slot: 1 }]}
             onClick={x => { const id = x?.payload?.id || x?.id; if (id) set({ course: String(id) }); }} />
         </ReportCard>
 
@@ -131,7 +128,7 @@ function Dashboard() {
             initialStatus={category} initialSort="added" initialDir="desc" filtersLabel={label} />
         </div>
 
-        {d.data_as_of && <p className="text-xs text-zinc-500">CampusCE data as of {fmtDateTime(d.data_as_of)} CST (synced every 5 minutes). An extension is a fee line CampusCE describes as a charge for extending a course. CampusCE records payments per order, not per fee line, so payment shows whether the order the fee sits on is paid, has a balance, or was dropped or cancelled. Fees on registrations that never became enrollments (not paid, cancelled) are included.</p>}
+        {d.data_as_of && <p className="text-xs text-zinc-500">CampusCE data as of {fmtDateTime(d.data_as_of)} CST (synced every 5 minutes). CampusCE records payments per order, not per fee line, so payment shows whether the order the fee sits on is paid, has a balance, or was dropped or cancelled. Fees on registrations that never became enrollments (not paid, cancelled) are included.</p>}
       </div>
     </PageShell>
   );

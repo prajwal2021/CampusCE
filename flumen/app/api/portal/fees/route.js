@@ -10,16 +10,15 @@ const CAT = FEE_CAT('f');
 const AMT = 'f.discountfeeamount';
 const EXT = `${CAT} = 'Extension'`;
 const FEE = `f.discountfeetype = 'Fee'`;
-const OTHER_FEE = `${FEE} AND NOT (${EXT})`;
 const DISC = `f.discountfeetype <> 'Fee'`;
 // count and dollars of one slice of lines
 const slice = (cond, as) => `count(*) FILTER (WHERE ${cond})::int AS ${as}_n, coalesce(sum(${AMT}) FILTER (WHERE ${cond}), 0)::float AS ${as}_amt`;
-const SLICES = `${slice(EXT, 'ext')}, ${slice(OTHER_FEE, 'fee')}, ${slice(DISC, 'disc')}`;
+const SLICES = `${slice(FEE, 'fee')}, ${slice(DISC, 'disc')}`;
 
 /**
  * GET /api/portal/fees?scope&group&course&from&to&grain&tests&type
- * CampusCE fee and discount lines on registrations: course extensions (CampusCE's "50% charge extending a course"),
- * other fees (retake, registration, certificate...) and discounts or scholarships. The date range applies to the
+ * CampusCE fee and discount lines on registrations: fees (retake, registration, certificate...) and discounts or
+ * scholarships. Course extensions are left out here; they have their own page (/api/portal/extensions). The date range applies to the
  * date the line was added. Payment is the registration's order (CampusCE records payments per order).
  */
 export async function GET(request) {
@@ -29,7 +28,7 @@ export async function GET(request) {
     const type = KINDS.includes(sp.get('type')) ? sp.get('type') : null;
 
     const where = p => {
-      const w = [regWhere(f, p, { dates: false, counted: false })];
+      const w = [`NOT (${EXT})`, regWhere(f, p, { dates: false, counted: false })];
       if (type) w.push(`${KIND_EXPR('r')} = ${p.add(type)}`);
       if (f.from) w.push(`${FEE_AT('f')} >= ${p.add(f.from)}::date`);
       if (f.to) w.push(`${FEE_AT('f')} < ${p.add(f.to)}::date + 1`);
@@ -40,10 +39,7 @@ export async function GET(request) {
     const [kpi, extPay, trend, byCat, byCourse, byItem, courses, asOf] = await Promise.all([
       run(p => `SELECT count(*)::int AS lines, ${SLICES},
                        count(DISTINCT r.student_key) FILTER (WHERE ${FEE})::int AS fee_students,
-                       count(DISTINCT r.student_key) FILTER (WHERE ${EXT})::int AS ext_students,
                        count(DISTINCT r.student_key) FILTER (WHERE ${DISC})::int AS disc_students,
-                       count(*) FILTER (WHERE ${EXT} AND ${FEE_PAY('r')} = 'Paid')::int AS ext_paid,
-                       count(*) FILTER (WHERE ${EXT} AND ${FEE_PAY('r')} = 'Balance due')::int AS ext_due,
                        count(*) FILTER (WHERE ${FEE} AND ${FEE_PAY('r')} = 'Balance due')::int AS fee_due_n,
                        coalesce(sum(${AMT}) FILTER (WHERE ${FEE} AND ${FEE_PAY('r')} = 'Balance due'), 0)::float AS fee_due_amt
                 FROM ${FEE_FROM} WHERE ${where(p)}`),
@@ -59,7 +55,7 @@ export async function GET(request) {
       run(p => `SELECT max(r.course_id) AS id, max(r.name) AS name, r.sku, count(*)::int AS lines, ${SLICES},
                        count(*) FILTER (WHERE ${FEE} AND ${FEE_PAY('r')} = 'Balance due')::int AS fee_balance_due
                 FROM ${FEE_FROM} WHERE ${where(p)} GROUP BY r.sku
-                ORDER BY count(*) FILTER (WHERE ${EXT}) DESC, count(*) FILTER (WHERE ${FEE}) DESC, 4 DESC LIMIT 40`),
+                ORDER BY count(*) FILTER (WHERE ${FEE}) DESC, 4 DESC LIMIT 40`),
       run(p => `SELECT ${CAT} AS category, f.title AS label, max(f.descr) AS description, count(*)::int AS lines,
                        coalesce(sum(${AMT}), 0)::float AS amount, min(${FEE_AT('f')}) AS first_added, max(${FEE_AT('f')}) AS last_added
                 FROM ${FEE_FROM} WHERE ${where(p)} GROUP BY 1, 2 ORDER BY 4 DESC LIMIT 60`),
@@ -74,10 +70,10 @@ export async function GET(request) {
       kpis: kpi.rows[0],
       fee_payment: pay,
       trend: trend.rows,
-      by_category: order(byCat.rows, FEE_CATS),
+      by_category: order(byCat.rows, FEE_CATS.filter(c => c !== 'Extension')),
       by_course: byCourse.rows,
       by_item: byItem.rows,
-      categories: FEE_CATS,
+      categories: FEE_CATS.filter(c => c !== 'Extension'),
       types: KINDS,
       courses: courses.rows,
       programs: Object.entries(GROUPS).map(([key, g]) => ({ key, label: g.label })),

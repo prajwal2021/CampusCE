@@ -113,3 +113,14 @@ export const FEE_PAY = (r = 'r') => `CASE
   WHEN coalesce(${r}.order_paid, 0) > 0 THEN 'Paid'
   ELSE 'No payment' END`;
 export const FEE_PAYS = ['Paid', 'Balance due', 'No payment', 'Dropped or cancelled'];
+
+/** Extension lines only, and where each extended registration stands now (its access end date is the extended one). */
+export const EXT_COND = (a = 'f') => `${FEE_CAT(a)} = 'Extension'`;
+export const EXT_STATUS = (r = 'r') => `CASE
+  WHEN ${r}.status IN ('Dropped', 'Dropped and Refunded', 'Cancelled', 'Not Registered') THEN 'Dropped or cancelled'
+  WHEN ${r}.status = 'Registered Not Paid' THEN 'Not paid'
+  WHEN ${r}.state = 'Completed' THEN 'Completed'
+  WHEN ${r}.access_end_at < now() THEN 'Expired, not completed'
+  WHEN ${r}.access_end_at < now() + interval '30 days' THEN 'Expiring in 30 days'
+  ELSE 'In progress' END`;
+export const EXT_STATUSES = ['In progress', 'Expiring in 30 days', 'Expired, not completed', 'Completed', 'Not paid', 'Dropped or cancelled'];
