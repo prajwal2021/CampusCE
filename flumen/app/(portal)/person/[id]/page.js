@@ -16,6 +16,7 @@ export default function PersonPage() {
 
   const { person: p, metrics: m, taking, teaching, submissions } = data;
   const regs = data.registrations || [];
+  const exts = data.extensions || [];
   const money = v => (v === null || v === undefined ? '—' : `$${Math.round(v).toLocaleString('en-US')}`);
   const isInstructor = teaching.length > 0;
   const isStudent = taking.length > 0;
@@ -46,6 +47,7 @@ export default function PersonPage() {
           <Metric label="Avg completion" value={fmtPct(m.avg_completion_pct)} sub="Across their courses" />
           <Metric label="Avg grade" value={fmtPct(m.avg_grade_pct)} sub="Current course scores" />
           <Metric label="Assignments done" value={fmtNum(m.submitted_assignments)} sub={`${fmtNum(m.graded_assignments)} graded`} />
+          {exts.length > 0 && <Metric label="Extensions" value={fmtNum(exts.length)} sub={`${money(exts.reduce((s, e) => s + (e.amount || 0), 0))} charged · ${fmtNum(exts.filter(e => e.payment === 'Paid').length)} paid`} />}
         </div>
       )}
       {!isStudent && isInstructor && (
@@ -78,19 +80,43 @@ export default function PersonPage() {
         </Panel>
       )}
 
+      {exts.length > 0 && (
+        <Panel title="Extensions" count={exts.length}>
+          <Table
+            rows={exts}
+            rowKey={r => r.id}
+            columns={[
+              { label: 'Course', render: r => (r.course_id ? L.course(r.course_id, r.course) : r.course), className: 'max-w-[320px]' },
+              { label: 'SKU', render: r => <span className="font-mono text-xs">{r.sku || '—'}</span>, nowrap: true },
+              { label: 'Status', render: r => <StatusBadge status={r.status} /> },
+              { label: 'Extended on', render: r => fmtDate(r.extended), nowrap: true },
+              { label: 'Charge', num: true, render: r => money(r.amount) },
+              { label: 'Order payment', render: r => <StatusBadge status={r.payment} /> },
+              { label: 'Order balance', num: true, render: r => money(r.order_balance) },
+              { label: 'Access ends', render: r => fmtDate(r.access_end_at), nowrap: true },
+              { label: 'Days left', num: true, render: r => (r.days_left === null ? '—' : r.days_left < 0 ? 'Ended' : fmtNum(r.days_left)) },
+              { label: 'Completed', render: r => fmtDate(r.completed_at), nowrap: true },
+              { label: 'Grade', render: r => r.grade || '—' },
+              { label: 'Order', render: r => <span className="font-mono text-xs">{r.order_number || '—'}</span>, nowrap: true },
+            ]}
+          />
+        </Panel>
+      )}
+
       {regs.length > 0 && (
         <Panel title="CampusCE registrations" count={regs.length}>
           <Table
             rows={regs}
             rowKey={r => r.id}
             columns={[
-              { label: 'Course', render: r => (r.course_id ? L.course(r.course_id, r.course) : r.course), className: 'max-w-[320px]' },
+              { label: 'Course', render: r => (<>{r.course_id ? L.course(r.course_id, r.course) : r.course}{r.extended && <span className="badge-info ml-2">Extended</span>}</>), className: 'max-w-[360px]' },
               { label: 'SKU', render: r => <span className="font-mono text-xs">{r.sku || '—'}</span>, nowrap: true },
               { label: 'Term', render: r => r.term || '—', nowrap: true },
               { label: 'Status', render: r => <span title={r.campusce_status}><StatusBadge status={r.status} /></span> },
               { label: 'Registered', render: r => fmtDate(r.registered_at), nowrap: true },
               { label: 'Completed / dropped', render: r => fmtDate(r.dropped_at || r.completed_at), nowrap: true },
               { label: 'Grade', render: r => r.grade || '—' },
+              { label: 'Access ends', render: r => fmtDate(r.access_end_at), nowrap: true },
               { label: 'Amount', num: true, render: r => money(r.amount) },
               { label: 'Order', render: r => <span className="font-mono text-xs">{r.order_number || '—'}</span>, nowrap: true },
             ]}
