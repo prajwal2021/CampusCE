@@ -89,6 +89,7 @@ export default function PersonPage() {
               { label: 'Course', render: r => (r.course_id ? L.course(r.course_id, r.course) : r.course), className: 'max-w-[320px]' },
               { label: 'SKU', render: r => <span className="font-mono text-xs">{r.sku || '—'}</span>, nowrap: true },
               { label: 'Status', render: r => <StatusBadge status={r.status} /> },
+              { label: 'Extension', render: r => r.item || '—', className: 'max-w-[260px]' },
               { label: 'Extended on', render: r => fmtDate(r.extended), nowrap: true },
               { label: 'Charge', num: true, render: r => money(r.amount) },
               { label: 'Order payment', render: r => <StatusBadge status={r.payment} /> },

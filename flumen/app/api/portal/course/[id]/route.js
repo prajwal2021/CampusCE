@@ -3,7 +3,7 @@ import { q } from '@/lib/db';
 import { studentProgress, progressMetrics, instructorsOfCourse } from '@/lib/portal-queries';
 import { GROUPS, groupExpr } from '@/lib/portal';
 import { notTestReg } from '@/lib/exclusions';
-import { FEE_FROM, FEE_AT, FEE_PAY, EXT_COND, EXT_STATUS, DONE_AT } from '@/lib/cce';
+import { EXT_FROM, EXT_STATUS, EXT_PAY, EXT_ID, EXT_DAYS_LEFT, DONE_AT } from '@/lib/cce';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,14 +46,14 @@ export async function GET(request, { params }) {
                 r.canvas_enrollment_id, r.canvas_state, (r.counted AND ${notTestReg('r')}) AS real
          FROM cce.registrations r WHERE r.course_id = $1 ORDER BY r.registered_at DESC`, [id]),
       // course extensions (CampusCE's charge for extending a course) on this course's registrations; test students left out
-      q(`SELECT concat_ws('-', f.orderdetailid, f.itemid, f.feediscountcode) AS id, r.canvas_user_id AS user_id, r.student, r.ce_number,
-                ${EXT_STATUS('r')} AS status, ${FEE_AT('f')} AS extended, f.discountfeeamount::float AS amount,
-                ${FEE_PAY('r')} AS payment, r.order_balance::float AS order_balance, r.access_end_at,
-                CASE WHEN r.access_end_at IS NOT NULL THEN floor(extract(epoch FROM r.access_end_at - now()) / 86400)::int END AS days_left,
-                CASE WHEN r.state = 'Completed' THEN ${DONE_AT('r')} END AS completed_at, r.grade, r.last_activity_at, r.order_number
-         FROM ${FEE_FROM}
-         WHERE ${EXT_COND('f')} AND r.course_id = $1 AND ${notTestReg('r')}
-         ORDER BY extended DESC`, [id]),
+      q(`SELECT ${EXT_ID('r')} AS id, r.canvas_user_id AS user_id, r.student, r.ce_number,
+                ${EXT_STATUS('r')} AS status, r.x_at AS extended, r.x_item AS item, r.x_amount::float AS amount,
+                ${EXT_PAY('r')} AS payment, r.x_order_balance::float AS order_balance, r.x_access_end AS access_end_at,
+                ${EXT_DAYS_LEFT('r')} AS days_left,
+                CASE WHEN r.state = 'Completed' THEN ${DONE_AT('r')} END AS completed_at, r.grade, r.last_activity_at, r.x_order_number AS order_number
+         FROM ${EXT_FROM}
+         WHERE r.course_id = $1 AND ${notTestReg('r')}
+         ORDER BY r.x_at DESC`, [id]),
     ]);
 
     const real = regs.rows.filter(r => r.real);

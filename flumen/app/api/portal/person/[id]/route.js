@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { q } from '@/lib/db';
 import { ENROLL_LABEL, SUBMISSION_LABEL, avg } from '@/lib/portal-queries';
 import { CE_JOIN, RNUM_JOIN } from '@/lib/portal';
-import { FEE_FROM, FEE_AT, FEE_PAY, EXT_COND, EXT_STATUS, DONE_AT } from '@/lib/cce';
+import { EXT_SQL, EXT_FROM, EXT_STATUS, EXT_PAY, EXT_ID, EXT_DAYS_LEFT, DONE_AT } from '@/lib/cce';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,18 +73,18 @@ export async function GET(request, { params }) {
       // CampusCE registrations, by Canvas login or CampusCE number (includes courses that never reached Canvas)
       q(`SELECT r.id, r.course_id, coalesce(r.name, r.title) AS course, r.sku, r.unit, r.term, r.state AS status, r.status AS campusce_status,
                 r.registered_at, r.dropped_at, r.completed_at, r.grade, r.net_amount::float AS amount, r.order_number, r.reg_source,
-                r.access_end_at, EXISTS (SELECT 1 FROM cce.feediscount_ttu f WHERE f.registrationid = r.id AND ${EXT_COND('f')}) AS extended
+                r.access_end_at, r.id IN (SELECT xr.id FROM (${EXT_SQL}) xr) AS extended
          FROM cce.registrations r WHERE r.canvas_user_id = $1 OR ($2::text IS NOT NULL AND r.ce_number = $2)
          ORDER BY r.registered_at DESC LIMIT 300`, [id, ce]),
       // course extensions (CampusCE's charge for extending a course) on those registrations
-      q(`SELECT concat_ws('-', f.orderdetailid, f.itemid, f.feediscountcode) AS id, r.course_id, coalesce(r.name, r.title) AS course, r.sku,
-                ${EXT_STATUS('r')} AS status, ${FEE_AT('f')} AS extended, f.discountfeeamount::float AS amount,
-                ${FEE_PAY('r')} AS payment, r.order_balance::float AS order_balance, r.access_end_at,
-                CASE WHEN r.access_end_at IS NOT NULL THEN floor(extract(epoch FROM r.access_end_at - now()) / 86400)::int END AS days_left,
-                CASE WHEN r.state = 'Completed' THEN ${DONE_AT('r')} END AS completed_at, r.grade, r.order_number
-         FROM ${FEE_FROM}
-         WHERE ${EXT_COND('f')} AND (r.canvas_user_id = $1 OR ($2::text IS NOT NULL AND r.ce_number = $2))
-         ORDER BY extended DESC`, [id, ce]),
+      q(`SELECT ${EXT_ID('r')} AS id, r.course_id, coalesce(r.name, r.title) AS course, r.sku,
+                ${EXT_STATUS('r')} AS status, r.x_at AS extended, r.x_item AS item, r.x_amount::float AS amount,
+                ${EXT_PAY('r')} AS payment, r.x_order_balance::float AS order_balance, r.x_access_end AS access_end_at,
+                ${EXT_DAYS_LEFT('r')} AS days_left,
+                CASE WHEN r.state = 'Completed' THEN ${DONE_AT('r')} END AS completed_at, r.grade, r.x_order_number AS order_number
+         FROM ${EXT_FROM}
+         WHERE (r.canvas_user_id = $1 OR ($2::text IS NOT NULL AND r.ce_number = $2))
+         ORDER BY r.x_at DESC`, [id, ce]),
     ]);
 
     const t = taking.rows;

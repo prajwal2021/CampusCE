@@ -46,7 +46,7 @@ function Dashboard() {
 
   const header = (
     <PageHeader eyebrow="Insights" title="Extensions"
-      description="Students who paid to extend a course: CampusCE adds an extension as a charge (50% of the course) on the student's registration. Each row shows who, which course, when it was extended, whether it was paid, and where the course stands now against the extended access end date. The date range applies to the date of the extension."
+      description="Students who paid to extend a course. Self-paced college courses carry the extension as a charge (50% of the course) on the student's own registration; CLA sells it as a separate extension section whose fee names the microcertificate, and it is shown here against the student's registration in that microcertificate. Each row shows who, which course, when it was extended, whether it was paid, and where the course stands now. The date range applies to the date of the extension."
       actions={d && <ExportAll title="Extensions" filters={label} dataAsOf={d.data_as_of} />} />
   );
   if (!d && loading) return <PageShell>{header}<Loading /></PageShell>;

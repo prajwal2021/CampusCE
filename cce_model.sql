@@ -16,6 +16,9 @@
 --                           registered for the whole program in the same unit ("TTU Leadership for the Workplace").
 --                Not paid:  a priced registration that was dropped with no payment of any kind on its order
 --                           (an abandoned checkout or a non-payment cancellation; the student never started).
+--   * extension:  a registration in an extension section (CLA Extensions): the section's title says extension and its
+--              order carries an extension fee. It buys more time on another registration, so it is not an enrollment:
+--              state 'Extension', not counted. Flumen ties the fee to the extended registration (lib/cce.js EXT_FROM).
 --   * dropped_before_start: a counted drop made before the class's start date (a cancellation, not a withdrawal).
 --   * free:    no tuition and no net amount (grant-funded and no-cost classes).
 --   * Canvas:  course by SKU (= Canvas SIS course id), person by CampusCE number (= Canvas SIS user id),
@@ -42,6 +45,10 @@ live AS (
   SELECT DISTINCT profileid, adminunit, sku_n, lower(trim(title)) AS t FROM base WHERE itemstatus = 'Registered'
 ),
 paid_orders AS (SELECT DISTINCT orderid FROM cce.transactions_ttu),
+ext_fee AS (
+  SELECT DISTINCT registrationid FROM cce.feediscount_ttu
+  WHERE discountfeetype = 'Fee' AND (descr ~* 'exten' OR title ~* 'exten')
+),
 src AS (
   SELECT b.*,
     (b.itemstatus IN ('Dropped', 'Dropped and Refunded') AND EXISTS (
@@ -51,7 +58,8 @@ src AS (
                   AND length(trim(split_part(b.title, ':', 1))) >= 8
                   AND strpos(l.t, lower(trim(split_part(b.title, ':', 1)))) > 0)))) AS switched,
     (b.itemstatus IN ('Dropped', 'Dropped and Refunded') AND coalesce(b.netamount, 0) > 0
-       AND NOT EXISTS (SELECT 1 FROM paid_orders po WHERE po.orderid = b.orderid)) AS never_paid
+       AND NOT EXISTS (SELECT 1 FROM paid_orders po WHERE po.orderid = b.orderid)) AS never_paid,
+    (b.title ~* 'extension' AND EXISTS (SELECT 1 FROM ext_fee x WHERE x.registrationid = b.orderdetailid)) AS extension
   FROM base b
 )
 SELECT
@@ -62,6 +70,7 @@ SELECT
   nullif(trim(concat_ws(' ', nullif(trim(r.firstname), ''), nullif(trim(r.lastname), ''))), '') AS student,
   r.itemstatus AS status,
   CASE
+    WHEN r.extension THEN 'Extension'
     WHEN r.switched THEN 'Switched'
     WHEN r.never_paid THEN 'Not paid'
     WHEN r.itemstatus IN ('Dropped', 'Dropped and Refunded') THEN 'Dropped'
@@ -71,9 +80,9 @@ SELECT
     WHEN r.itemstatus = 'Registered Not Paid' THEN 'Not paid'
     ELSE coalesce(r.itemstatus, 'Unknown')
   END AS state,
-  (r.itemstatus IN ('Registered', 'Dropped', 'Dropped and Refunded') AND NOT r.switched AND NOT r.never_paid) AS counted,
-  r.switched, r.never_paid,
-  (r.itemstatus IN ('Dropped', 'Dropped and Refunded') AND NOT r.switched AND NOT r.never_paid AND r.startdate IS NOT NULL
+  (r.itemstatus IN ('Registered', 'Dropped', 'Dropped and Refunded') AND NOT r.switched AND NOT r.never_paid AND NOT r.extension) AS counted,
+  r.switched, r.never_paid, r.extension,
+  (r.itemstatus IN ('Dropped', 'Dropped and Refunded') AND NOT r.switched AND NOT r.never_paid AND NOT r.extension AND r.startdate IS NOT NULL
      AND coalesce(r.dropdate, r.modifieddate)::date < r.startdate::date) AS dropped_before_start,
   (coalesce(r.tuition, 0) = 0 AND coalesce(r.netamount, 0) = 0) AS free,
   r.itemstatus = 'Dropped and Refunded' AS refunded,

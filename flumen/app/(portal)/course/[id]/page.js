@@ -107,6 +107,7 @@ export default function CoursePage() {
               { label: 'Student', render: r => (r.user_id ? L.person(r.user_id, r.student) : r.student || '—') },
               { label: 'CampusCE #', render: r => (r.ce_number ? <span className="font-mono text-xs">{r.ce_number}</span> : '—'), nowrap: true },
               { label: 'Status', render: r => <StatusBadge status={r.status} /> },
+              { label: 'Extension', render: r => r.item || '—', className: 'max-w-[260px]' },
               { label: 'Extended on', render: r => fmtDate(r.extended), nowrap: true },
               { label: 'Charge', num: true, render: r => money(r.amount) },
               { label: 'Order payment', render: r => <StatusBadge status={r.payment} /> },

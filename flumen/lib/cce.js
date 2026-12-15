@@ -114,13 +114,55 @@ export const FEE_PAY = (r = 'r') => `CASE
   ELSE 'No payment' END`;
 export const FEE_PAYS = ['Paid', 'Balance due', 'No payment', 'Dropped or cancelled'];
 
-/** Extension lines only, and where each extended registration stands now (its access end date is the extended one). */
+/**
+ * Course extensions. Two ways CampusCE records one:
+ *   * a fee on the student's own registration ("50% charge extending a course", self-paced college courses);
+ *   * CLA: the student registers for a separate extension section (CLA Extensions, 373.1116) whose fee names the
+ *     microcertificate it extends: "CLA Communication / Leadership / Technical Skills Microcertificate Extension".
+ *     That registration is not an enrollment (cce_model.sql marks it state 'Extension', not counted); the extension
+ *     belongs to the student's registration in that microcertificate (90x Leadership, 91x Technical Skills,
+ *     92x Communication; x0 or x7).
+ * EXT_FROM gives one row per extension line, aliased r and shaped like cce.registrations: the registration that was
+ * extended (the microcertificate for CLA, else the fee's own registration), plus x_* columns from the extension
+ * itself (its fee line and the registration/order that carries it).
+ */
 export const EXT_COND = (a = 'f') => `${FEE_CAT(a)} = 'Extension'`;
+// program prefix of the CLA microcertificate an extension fee names, or NULL
+export const EXT_TARGET = (a = 'f') => `CASE WHEN ${a}.title ~* 'micro-?cert' THEN CASE
+  WHEN ${a}.title ~* 'communication' THEN '92' WHEN ${a}.title ~* 'leadership' THEN '90' WHEN ${a}.title ~* 'technical' THEN '91' END END`;
+export const EXT_SQL = `
+  SELECT t.*, f.orderdetailid AS x_detail, f.itemid AS x_itemid, f.feediscountcode AS x_code, f.title AS x_item,
+         f.discountfeeamount AS x_amount, ${FEE_AT('f')} AS x_at,
+         e.id AS x_reg_id, e.sku AS x_sku, e.title AS x_section, e.status AS x_status, e.order_number AS x_order_number,
+         e.order_paid AS x_order_paid, e.order_balance AS x_order_balance,
+         greatest(t.access_end_at, e.access_end_at) AS x_access_end,
+         (t.id <> e.id) AS x_separate, (${EXT_TARGET('f')}) IS NOT NULL AS x_cla
+  FROM cce.feediscount_ttu f
+  JOIN cce.registrations e ON e.id = f.registrationid
+  LEFT JOIN LATERAL (
+    SELECT m.id FROM cce.registrations m
+    WHERE m.student_key = e.student_key AND m.id <> e.id AND m.sku ~ ('^' || (${EXT_TARGET('f')}) || '[07][.]')
+    ORDER BY (m.status = 'Registered') DESC, (m.registered_at <= e.registered_at) DESC, m.registered_at DESC
+    LIMIT 1) m ON (${EXT_TARGET('f')}) IS NOT NULL
+  JOIN cce.registrations t ON t.id = coalesce(m.id, e.id)
+  WHERE ${EXT_COND('f')}`;
+export const EXT_FROM = `(${EXT_SQL}) r`;
+const GONE = `('Dropped', 'Dropped and Refunded', 'Cancelled', 'Not Registered')`;
+/** Where an extension stands now: the extension's own order first, then the extended registration. */
 export const EXT_STATUS = (r = 'r') => `CASE
-  WHEN ${r}.status IN ('Dropped', 'Dropped and Refunded', 'Cancelled', 'Not Registered') THEN 'Dropped or cancelled'
-  WHEN ${r}.status = 'Registered Not Paid' THEN 'Not paid'
+  WHEN ${r}.x_status IN ${GONE} OR ${r}.status IN ${GONE} THEN 'Dropped or cancelled'
+  WHEN ${r}.x_status = 'Registered Not Paid' THEN 'Not paid'
   WHEN ${r}.state = 'Completed' THEN 'Completed'
-  WHEN ${r}.access_end_at < now() THEN 'Expired, not completed'
-  WHEN ${r}.access_end_at < now() + interval '30 days' THEN 'Expiring in 30 days'
+  WHEN ${r}.x_access_end < now() THEN 'Expired, not completed'
+  WHEN ${r}.x_access_end < now() + interval '30 days' THEN 'Expiring in 30 days'
   ELSE 'In progress' END`;
 export const EXT_STATUSES = ['In progress', 'Expiring in 30 days', 'Expired, not completed', 'Completed', 'Not paid', 'Dropped or cancelled'];
+/** Payment of the order the extension fee sits on. */
+export const EXT_PAY = (r = 'r') => `CASE
+  WHEN ${r}.x_status IN ${GONE} THEN 'Dropped or cancelled'
+  WHEN coalesce(${r}.x_order_balance, 0) > 0 THEN 'Balance due'
+  WHEN coalesce(${r}.x_order_paid, 0) > 0 THEN 'Paid'
+  ELSE 'No payment' END`;
+// shared select pieces for extension rows
+export const EXT_ID = (r = 'r') => `concat_ws('-', ${r}.x_detail, ${r}.x_itemid, ${r}.x_code)`;
+export const EXT_DAYS_LEFT = (r = 'r') => `CASE WHEN ${r}.x_access_end IS NOT NULL THEN floor(extract(epoch FROM ${r}.x_access_end - now()) / 86400)::int END`;

@@ -3,7 +3,7 @@
  * Same shape as the TYPES entries in lib/portal.js; `select` is a getter so the SQL is built at request time.
  */
 import { notTestReg } from '@/lib/exclusions';
-import { KIND_EXPR, KINDS, DONE_AT, ACCESS_BUCKET, ACCESS_BUCKETS, RESULT_EXPR, RESULTS, FEE_FROM, FEE_AT, FEE_CAT, FEE_CATS, FEE_PAY, EXT_COND, EXT_STATUS, EXT_STATUSES } from '@/lib/cce';
+import { KIND_EXPR, KINDS, DONE_AT, ACCESS_BUCKET, ACCESS_BUCKETS, RESULT_EXPR, RESULTS, FEE_FROM, FEE_AT, FEE_CAT, FEE_CATS, FEE_PAY, EXT_COND, EXT_STATUS, EXT_STATUSES, EXT_FROM, EXT_PAY, EXT_ID, EXT_DAYS_LEFT } from '@/lib/cce';
 
 const opts = list => list.map(v => ({ value: v, label: v }));
 // Canvas final score of the enrollment the registration is linked to
@@ -140,32 +140,33 @@ export const CCE_TYPES = {
     defaultDir: 'desc',
   }),
 
-  // course extensions: one row per extension line, with where the extended registration stands now
+  // course extensions: one row per extension line, on the registration it extends (lib/cce.js EXT_FROM)
   extensions: regList({
     title: 'Extensions',
-    from: `${FEE_FROM} ${SCORE_JOIN}`,
-    get where() { return EXT_COND('f'); },
-    get dateCol() { return FEE_AT('f'); },
+    from: `${EXT_FROM} ${SCORE_JOIN}`,
+    where: 'TRUE',
+    dateCol: 'r.x_at',
     get select() {
-      return `concat_ws('-', f.orderdetailid, f.itemid, f.feediscountcode) AS id, r.canvas_user_id AS user_id, r.course_id, r.student, r.ce_number,
-              r.name AS course, r.sku, ${EXT_STATUS('r')} AS status, ${FEE_AT('f')} AS extended, f.discountfeeamount::float AS amount,
-              ${FEE_PAY('r')} AS payment, r.order_paid::float AS order_paid, r.order_balance::float AS order_balance,
-              r.registered_at AS registered, r.access_end_at AS access_ends,
-              CASE WHEN r.access_end_at IS NOT NULL THEN floor(extract(epoch FROM r.access_end_at - now()) / 86400)::int END AS days_left,
+      return `${EXT_ID('r')} AS id, r.canvas_user_id AS user_id, r.course_id, r.student, r.ce_number,
+              r.name AS course, r.sku, ${EXT_STATUS('r')} AS status, r.x_at AS extended, r.x_item AS item, r.x_amount::float AS amount,
+              ${EXT_PAY('r')} AS payment, r.x_order_balance::float AS order_balance,
+              r.registered_at AS registered, r.x_access_end AS access_ends, ${EXT_DAYS_LEFT('r')} AS days_left,
               CASE WHEN r.state = 'Completed' THEN ${DONE_AT('r')} END AS completed, r.grade,
               sc.score::float AS canvas_score, r.last_activity_at AS last_activity,
               CASE WHEN r.canvas_enrollment_id IS NULL THEN 'No' WHEN r.canvas_state = 'deleted' THEN 'Removed' ELSE 'Yes' END AS in_canvas,
-              r.order_number, r.status AS registration, r.unit`;
+              CASE WHEN r.x_separate THEN r.x_section || ' (' || r.x_sku || ')' WHEN r.x_cla THEN 'No microcertificate registration found' END AS bought_as,
+              r.x_order_number AS order_number, r.x_status AS registration, r.unit`;
     },
     get statusExpr() { return EXT_STATUS('r'); },
     statuses: opts(EXT_STATUSES),
-    search: ['r.student', 'r.ce_number', 'r.name', 'r.sku', 'r.order_number::text', 'r.unit'],
+    search: ['r.student', 'r.ce_number', 'r.name', 'r.sku', 'r.x_item', 'r.x_order_number::text', 'r.unit'],
     columns: [
       { key: 'student', label: 'Student' },
       { key: 'ce_number', label: 'CampusCE #', mono: true },
-      { key: 'course', label: 'Course', courseLink: true },
+      { key: 'course', label: 'Course extended', courseLink: true },
       { key: 'sku', label: 'SKU', mono: true },
       { key: 'status', label: 'Status', badge: true },
+      { key: 'item', label: 'Extension' },
       { key: 'extended', label: 'Extended on', date: true },
       { key: 'amount', label: 'Charge', money: true },
       { key: 'payment', label: 'Order payment', badge: true },
@@ -178,14 +179,15 @@ export const CCE_TYPES = {
       { key: 'canvas_score', label: 'Canvas score %', num: true },
       { key: 'last_activity', label: 'Last Canvas activity', date: true },
       { key: 'in_canvas', label: 'In Canvas' },
+      { key: 'bought_as', label: 'Bought as' },
       { key: 'order_number', label: 'Order #', mono: true },
       { key: 'registration', label: 'CampusCE status' },
       { key: 'unit', label: 'Unit' },
     ],
-    sort: { student: 'r.student', ce_number: 'r.ce_number', course: 'r.name', sku: 'r.sku', status: 'status', extended: 'extended',
-            amount: 'amount', payment: 'payment', order_balance: 'order_balance', registered: 'r.registered_at', access_ends: 'r.access_end_at',
+    sort: { student: 'r.student', ce_number: 'r.ce_number', course: 'r.name', sku: 'r.sku', status: 'status', item: 'r.x_item', extended: 'r.x_at',
+            amount: 'amount', payment: 'payment', order_balance: 'order_balance', registered: 'r.registered_at', access_ends: 'r.x_access_end',
             days_left: 'days_left', completed: 'completed', grade: 'r.grade', canvas_score: 'canvas_score', last_activity: 'r.last_activity_at',
-            in_canvas: 'in_canvas', order_number: 'r.order_number', registration: 'r.status', unit: 'r.unit' },
+            in_canvas: 'in_canvas', bought_as: 'bought_as', order_number: 'r.x_order_number', registration: 'r.x_status', unit: 'r.unit' },
     defaultSort: 'extended',
     defaultDir: 'desc',
   }),
