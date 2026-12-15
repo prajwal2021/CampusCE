@@ -16,8 +16,9 @@
 --                           registered for the whole program in the same unit ("TTU Leadership for the Workplace").
 --                Not paid:  a priced registration that was dropped with no payment of any kind on its order
 --                           (an abandoned checkout or a non-payment cancellation; the student never started).
---   * extension:  a registration in an extension section (CLA Extensions): the section's title says extension and its
---              order carries an extension fee. It buys more time on another registration, so it is not an enrollment:
+--   * extension:  a registration in an extension section (CLA Extensions): it carries a microcertificate extension fee
+--              ("CLA ... Microcertificate Extension"), or its title says extension and it carries any extension fee.
+--              The production section has its own SKU, so this goes by the fees, not the SKU or title. It buys more time on another registration, so it is not an enrollment:
 --              state 'Extension', not counted. Flumen ties the fee to the extended registration (lib/cce.js EXT_FROM).
 --   * dropped_before_start: a counted drop made before the class's start date (a cancellation, not a withdrawal).
 --   * free:    no tuition and no net amount (grant-funded and no-cost classes).
@@ -46,8 +47,8 @@ live AS (
 ),
 paid_orders AS (SELECT DISTINCT orderid FROM cce.transactions_ttu),
 ext_fee AS (
-  SELECT DISTINCT registrationid FROM cce.feediscount_ttu
-  WHERE discountfeetype = 'Fee' AND (descr ~* 'exten' OR title ~* 'exten')
+  SELECT registrationid, bool_or(title ~* 'micro-?cert') AS microcert FROM cce.feediscount_ttu
+  WHERE discountfeetype = 'Fee' AND (descr ~* 'exten' OR title ~* 'exten') GROUP BY 1
 ),
 src AS (
   SELECT b.*,
@@ -59,7 +60,7 @@ src AS (
                   AND strpos(l.t, lower(trim(split_part(b.title, ':', 1)))) > 0)))) AS switched,
     (b.itemstatus IN ('Dropped', 'Dropped and Refunded') AND coalesce(b.netamount, 0) > 0
        AND NOT EXISTS (SELECT 1 FROM paid_orders po WHERE po.orderid = b.orderid)) AS never_paid,
-    (b.title ~* 'extension' AND EXISTS (SELECT 1 FROM ext_fee x WHERE x.registrationid = b.orderdetailid)) AS extension
+    EXISTS (SELECT 1 FROM ext_fee x WHERE x.registrationid = b.orderdetailid AND (x.microcert OR b.title ~* 'extension')) AS extension
   FROM base b
 )
 SELECT

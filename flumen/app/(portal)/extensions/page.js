@@ -137,7 +137,7 @@ function Dashboard() {
           </ReportCard>
         </div>
 
-        {d.data_as_of && <p className="text-xs text-zinc-500">CampusCE data as of {fmtDateTime(d.data_as_of)} CST (synced every 5 minutes). An extension is a fee line CampusCE describes as a charge for extending a course; it sits on the student&apos;s own registration, so the access end date shown is the extended one (CampusCE does not keep the original date). Payment is per order in CampusCE, not per fee line. Status: dropped or cancelled and not paid come from CampusCE; completed means a completion date or grade; otherwise it is placed by the access end date.</p>}
+        {d.data_as_of && <p className="text-xs text-zinc-500">CampusCE data as of {fmtDateTime(d.data_as_of)} CST (synced every 5 minutes). An extension is a fee line CampusCE describes as a charge for extending a course; it sits on the student&apos;s own registration, so the access end date shown is the extended one (CampusCE does not keep the original date). For CLA, staff move the access end date on the microcertificate registration; Check flags a CLA extension whose microcertificate access ended before the extension was bought and was not moved. Payment is per order in CampusCE, not per fee line; a CLA student's extensions all sit on one extension-section order, so its payment covers all of them. Status: dropped or cancelled and not paid come from CampusCE; completed means a completion date or grade; otherwise it is placed by the access end date.</p>}
       </div>
     </PageShell>
   );

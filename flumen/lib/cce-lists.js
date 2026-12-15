@@ -155,6 +155,8 @@ export const CCE_TYPES = {
               sc.score::float AS canvas_score, r.last_activity_at AS last_activity,
               CASE WHEN r.canvas_enrollment_id IS NULL THEN 'No' WHEN r.canvas_state = 'deleted' THEN 'Removed' ELSE 'Yes' END AS in_canvas,
               CASE WHEN r.x_separate THEN r.x_section || ' (' || r.x_sku || ')' WHEN r.x_cla THEN 'No microcertificate registration found' END AS bought_as,
+              CASE WHEN r.x_separate AND r.x_status IN ('Registered', 'Registered Not Paid') AND r.state <> 'Completed' AND r.access_end_at < r.x_at
+                   THEN 'Access end date not moved' END AS check_note,
               r.x_order_number AS order_number, r.x_status AS registration, r.unit`;
     },
     get statusExpr() { return EXT_STATUS('r'); },
@@ -180,6 +182,7 @@ export const CCE_TYPES = {
       { key: 'last_activity', label: 'Last Canvas activity', date: true },
       { key: 'in_canvas', label: 'In Canvas' },
       { key: 'bought_as', label: 'Bought as' },
+      { key: 'check_note', label: 'Check' },
       { key: 'order_number', label: 'Order #', mono: true },
       { key: 'registration', label: 'CampusCE status' },
       { key: 'unit', label: 'Unit' },
@@ -187,7 +190,7 @@ export const CCE_TYPES = {
     sort: { student: 'r.student', ce_number: 'r.ce_number', course: 'r.name', sku: 'r.sku', status: 'status', item: 'r.x_item', extended: 'r.x_at',
             amount: 'amount', payment: 'payment', order_balance: 'order_balance', registered: 'r.registered_at', access_ends: 'r.x_access_end',
             days_left: 'days_left', completed: 'completed', grade: 'r.grade', canvas_score: 'canvas_score', last_activity: 'r.last_activity_at',
-            in_canvas: 'in_canvas', bought_as: 'bought_as', order_number: 'r.x_order_number', registration: 'r.x_status', unit: 'r.unit' },
+            in_canvas: 'in_canvas', bought_as: 'bought_as', check_note: 'check_note', order_number: 'r.x_order_number', registration: 'r.x_status', unit: 'r.unit' },
     defaultSort: 'extended',
     defaultDir: 'desc',
   }),

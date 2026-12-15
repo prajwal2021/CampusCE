@@ -121,7 +121,10 @@ export const FEE_PAYS = ['Paid', 'Balance due', 'No payment', 'Dropped or cancel
  *     microcertificate it extends: "CLA Communication / Leadership / Technical Skills Microcertificate Extension".
  *     That registration is not an enrollment (cce_model.sql marks it state 'Extension', not counted); the extension
  *     belongs to the student's registration in that microcertificate (90x Leadership, 91x Technical Skills,
- *     92x Communication; x0 or x7).
+ *     92x Communication; x0 or x7). Staff move the access end date on that microcertificate registration, so its date
+ *     is the extended one. A student is registered in the extension section once: every later extension is another
+ *     fee added to that same registration and order, so each fee line (with its own date) is one extension, and the
+ *     order's payment covers all of them.
  * EXT_FROM gives one row per extension line, aliased r and shaped like cce.registrations: the registration that was
  * extended (the microcertificate for CLA, else the fee's own registration), plus x_* columns from the extension
  * itself (its fee line and the registration/order that carries it).
@@ -135,7 +138,7 @@ export const EXT_SQL = `
          f.discountfeeamount AS x_amount, ${FEE_AT('f')} AS x_at,
          e.id AS x_reg_id, e.sku AS x_sku, e.title AS x_section, e.status AS x_status, e.order_number AS x_order_number,
          e.order_paid AS x_order_paid, e.order_balance AS x_order_balance,
-         greatest(t.access_end_at, e.access_end_at) AS x_access_end,
+         t.access_end_at AS x_access_end,
          (t.id <> e.id) AS x_separate, (${EXT_TARGET('f')}) IS NOT NULL AS x_cla
   FROM cce.feediscount_ttu f
   JOIN cce.registrations e ON e.id = f.registrationid
