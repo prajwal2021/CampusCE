@@ -22,11 +22,13 @@ const KINDS = {
   not_counted: { label: 'Not counted as drops', cond: `(r.switched OR r.never_paid OR (${R_DROP} AND {TEST}))`, counted: false, tests: 'all' },
   waitlisted: { label: 'Waitlisted', cond: `r.state = 'Waitlisted'`, counted: false },
   not_paid: { label: 'Registered, not paid', cond: `r.state = 'Not paid'`, counted: false },
+  // enrollments linked to Canvas (drops left out): the ones behind the average assignment progress
+  progress: { label: 'Assignment progress', cond: `r.canvas_enrollment_id IS NOT NULL AND NOT ${R_DROP}`, progress: true },
 };
 const DAYS = { t0: [0, 1], t1: [1, 8], t2: [8, 31], t3: [31, 91], t4: [91, 100000] };
 
 /**
- * GET /api/portal/who?kind=dropped&[usual filters]&on=registered|dropped&unit&prog&sku&term&by&period&days&test=real|test|all
+ * GET /api/portal/who?kind=dropped&[usual filters]&on=registered|dropped&unit&prog&sku&term&by&period&days&test=real|test|all&progress=1
  * The people behind a number on any page: the registrations it counts, with who they are, the class and what happened.
  *   on:     which date the page's date range (and `period`) applies to: registration date (default) or drop date.
  *   unit / prog / sku / by: narrow to a CampusCE unit, a program key, a class SKU or the CampusCE user who changed it.
@@ -40,6 +42,8 @@ export async function GET(request) {
     const kind = KINDS[sp.get('kind')] || KINDS.dropped;
     const on = sp.get('on') === 'dropped' ? 'r.dropped_at' : sp.get('on') === 'completed' ? 'r.completed_at' : 'r.registered_at';
     const T = isTestReg('r');
+    // Canvas assignment progress per row: on the progress list, or when asked (progress=1)
+    const progress = !!kind.progress || sp.get('progress') === '1';
     const p = new Params();
     const w = [regWhere({ ...f, tests: true }, p, { counted: kind.counted !== false, on }), kind.cond.replace('{TEST}', T)];
     const test = kind.tests || sp.get('test') || (f.tests ? 'all' : 'real');
@@ -69,9 +73,18 @@ export async function GET(request) {
              r.last_activity_at AS last_activity,
              CASE r.canvas_state WHEN 'active' THEN 'Still active' WHEN 'inactive' THEN 'Deactivated' WHEN 'deleted' THEN 'Removed'
                   WHEN 'completed' THEN 'Concluded' ELSE CASE WHEN r.course_id IS NULL THEN 'Course not in Canvas' ELSE 'Not in Canvas' END END AS canvas,
-             ${T} AS is_test
-      FROM ${REG} WHERE ${w.join(' AND ')}
-      ORDER BY coalesce(r.dropped_at, r.completed_at, r.registered_at) DESC NULLS LAST LIMIT 2000`;
+             ${T} AS is_test${progress ? `,
+             pg.total AS total_assignments, pg.done AS done_assignments,
+             CASE WHEN pg.total > 0 THEN least(100, round(100.0 * pg.done / pg.total))::int END AS progress_pct` : ''}
+      FROM ${REG}${progress ? `
+      LEFT JOIN LATERAL (
+        SELECT (SELECT count(*) FROM dbo.canvas_assignments a
+                WHERE a.context_type = 'Course' AND a.context_id = r.course_id AND a.workflow_state = 'published')::int AS total,
+               (SELECT count(*) FROM dbo.canvas_submissions s JOIN dbo.canvas_assignments a ON a.id = s.assignment_id AND a.workflow_state = 'published'
+                WHERE s.course_id = r.course_id AND s.user_id = r.canvas_user_id
+                  AND s.workflow_state IN ('submitted', 'graded', 'pending_review'))::int AS done) pg ON TRUE` : ''}
+      WHERE ${w.join(' AND ')}
+      ORDER BY ${progress ? 'progress_pct ASC NULLS LAST, ' : ''}coalesce(r.dropped_at, r.completed_at, r.registered_at) DESC NULLS LAST LIMIT 2000`;
     const [rows, asOf] = await Promise.all([q(sql, p.values), q(AS_OF_SQL)]);
     return NextResponse.json({ kind: kind.label, data_as_of: asOf.rows[0]?.t || null, rows: rows.rows, capped: rows.rows.length === 2000 });
   } catch (err) {

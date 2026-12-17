@@ -66,12 +66,12 @@ function Dashboard() {
       <div className={loading ? 'opacity-60 transition-opacity space-y-6' : 'space-y-6'}>
         <div className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
           <Kpi label="Enrollments" icon={Users} value={fmtNum(k.enrollments)} onClick={() => who('Enrollments', { kind: 'enrolled' })} delta={cmp && <Delta cur={k.enrollments} prev={p.enrollments} suffix={cmp} />} sub={`${fmtNum(k.courses)} courses`} />
-          <Kpi label="Unique students" icon={GraduationCap} value={fmtNum(k.students)} delta={cmp && <Delta cur={k.students} prev={p.students} suffix={cmp} />}
+          <Kpi label="Unique students" icon={GraduationCap} value={fmtNum(k.students)} onClick={() => who('Unique students', { kind: 'enrolled', view: 'student' })} delta={cmp && <Delta cur={k.students} prev={p.students} suffix={cmp} />}
             sub={k.students ? `${(k.enrollments / k.students).toFixed(1)} enrollments per student` : null} />
           <Kpi label="In progress" icon={PlayCircle} value={fmtNum(k.active)} onClick={() => who('In progress', { kind: 'active' })} sub={`${k.enrollments ? `${Math.round((100 * k.active) / k.enrollments)}% of enrollments` : ''}${k.waitlisted || k.not_paid ? ` · ${fmtNum(k.waitlisted)} waitlisted, ${fmtNum(k.not_paid)} unpaid not counted` : ''}`} />
           <Kpi label="Completed" icon={CheckCircle2} value={fmtNum(k.completed)} onClick={() => who('Completed', { kind: 'completed' })} sub={`${pct(k.completion_rate)} of enrollments · ${fmtNum(k.finished_all)} finished every Canvas assignment`} />
           <Kpi label="Dropped" icon={UserMinus} onClick={() => who('Drops', { kind: 'dropped' })} value={fmtNum(k.dropped)} delta={cmp && <Delta cur={k.dropped} prev={p.dropped} invert suffix={cmp} />} sub={`Drop rate ${pct(k.drop_rate)} · ${fmtNum(k.refunded)} refunded`} />
-          <Kpi label="Avg assignment progress" icon={TrendingUp} value={pct(k.avg_progress)} sub={`Canvas, ${fmtNum(k.canvas_linked)} linked enrollments`} />
+          <Kpi label="Avg assignment progress" icon={TrendingUp} value={pct(k.avg_progress)} onClick={() => who('Assignment progress', { kind: 'progress' })} sub={`Canvas, ${fmtNum(k.canvas_linked)} linked enrollments`} />
         </div>
 
         <ReportCard title="Enrollment trend" filters={label} dataAsOf={d.data_as_of}
