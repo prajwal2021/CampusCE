@@ -26,6 +26,7 @@ function WhoDialog({ title, query, params, onClose }) {
   const qs = useMemo(() => {
     const n = new URLSearchParams(query || '');
     Object.entries(params || {}).forEach(([k, v]) => (k === 'view' || v === null || v === undefined || v === '' ? n.delete(k) : n.set(k, String(v))));
+    if (params?.view === 'student') n.set('max', '20000');
     return n.toString();
   }, [query, params]);
   const { data, error } = useFetch(`/portal/who?${qs}`);
@@ -96,8 +97,8 @@ function WhoDialog({ title, query, params, onClose }) {
             <h3 className="section-title">{title}</h3>
             <p className="text-xs text-zinc-500 mt-0.5">
               {data ? (view === 'student'
-                ? `${fmtNum(students.length)} student${students.length === 1 ? '' : 's'} · ${fmtNum(rows.length)} enrollment${rows.length === 1 ? '' : 's'}${data.capped ? ' (first 2,000)' : ''}`
-                : `${fmtNum(rows.length)} registration${rows.length === 1 ? '' : 's'} · ${fmtNum(people)} ${people === 1 ? 'person' : 'people'}${data.capped ? ' (first 2,000)' : ''}`) : 'Loading…'}
+                ? `${fmtNum(students.length)} student${students.length === 1 ? '' : 's'} · ${fmtNum(rows.length)} enrollment${rows.length === 1 ? '' : 's'}${data.capped ? ` (first ${fmtNum(rows.length)})` : ''}`
+                : `${fmtNum(rows.length)} registration${rows.length === 1 ? '' : 's'} · ${fmtNum(people)} ${people === 1 ? 'person' : 'people'}${data.capped ? ` (first ${fmtNum(rows.length)})` : ''}`) : 'Loading…'}
               {' '}· from CampusCE, same filters as the page
             </p>
           </div>

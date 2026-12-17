@@ -46,6 +46,8 @@ export async function GET(request) {
     const T = isTestReg('r');
     // Canvas assignment progress per row: on the progress list, or when asked (progress=1)
     const progress = !!kind.progress || sp.get('progress') === '1';
+    // rows returned: 2,000 by default; per-student views ask for more (max, up to 20,000) so every student is counted
+    const cap = Math.min(20000, Math.max(2000, parseInt(sp.get('max')) || 2000));
     const p = new Params();
     const w = [regWhere({ ...f, tests: true }, p, { counted: kind.counted !== false, on }), kind.cond.replace('{TEST}', T)];
     const test = kind.tests || sp.get('test') || (f.tests ? 'all' : 'real');
@@ -80,7 +82,7 @@ export async function GET(request) {
     // progress: published assignments per course and turned-in ones per student, counted once for the whole list
     // (the same way the Enrollments page computes its average)
     const sql = progress ? `
-      WITH r AS (SELECT ${cols} FROM ${REG} WHERE ${w.join(' AND ')} ORDER BY ${order} LIMIT 2000),
+      WITH r AS (SELECT ${cols} FROM ${REG} WHERE ${w.join(' AND ')} ORDER BY ${order} LIMIT ${cap}),
       pub AS (SELECT context_id AS course_id, count(*)::int AS n FROM dbo.canvas_assignments
               WHERE context_type = 'Course' AND workflow_state = 'published' AND context_id IN (SELECT course_id FROM r) GROUP BY 1),
       done AS (SELECT s.course_id, s.user_id, count(*)::int AS n FROM dbo.canvas_submissions s
@@ -92,9 +94,9 @@ export async function GET(request) {
       FROM r LEFT JOIN pub ON pub.course_id = r.course_id LEFT JOIN done ON done.course_id = r.course_id AND done.user_id = r.user_id
       ORDER BY progress_pct ASC NULLS LAST, coalesce(r.dropped_at, r.completed_at, r.registered_at) DESC NULLS LAST` : `
       SELECT ${cols} FROM ${REG} WHERE ${w.join(' AND ')}
-      ORDER BY ${order} LIMIT 2000`;
+      ORDER BY ${order} LIMIT ${cap}`;
     const [rows, asOf] = await Promise.all([q(sql, p.values), q(AS_OF_SQL)]);
-    return NextResponse.json({ kind: kind.label, data_as_of: asOf.rows[0]?.t || null, rows: rows.rows, capped: rows.rows.length === 2000 });
+    return NextResponse.json({ kind: kind.label, data_as_of: asOf.rows[0]?.t || null, rows: rows.rows, capped: rows.rows.length === cap });
   } catch (err) {
     console.error('[flumen] who', err.message);
     return NextResponse.json({ error: 'Could not load the list right now.' }, { status: 500 });
