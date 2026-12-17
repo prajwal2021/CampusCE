@@ -4,7 +4,7 @@ import { Suspense, useMemo, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { DollarSign, RotateCcw, Receipt, Wallet, Gift, AlertCircle, Search } from 'lucide-react';
-import { useFetch, Loading, ErrorBox, PageShell, PageHeader, fmtNum, fmtDate, fmtDateTime } from '@/components/portal';
+import { useFetch, Loading, ErrorBox, PageShell, PageHeader, fmtNum, fmtDate, fmtDateTime, jumpTo } from '@/components/portal';
 import { ReportRegistry, useRegistry, ReportCard, TrendChart, Bars, ShareBars, Kpi, ExportMenu, fmtPeriod } from '@/components/charts';
 import { FilterBar, useFilters, describe, Segmented, GRAIN_LABEL } from '@/components/filters';
 import { useChartColors } from '@/components/theme';
@@ -55,9 +55,9 @@ function Dashboard() {
         <div className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
           <Kpi label="Payments received" icon={DollarSign} onClick={() => showLedger('Real payment')} value={money(k.received)} sub={`${fmtNum(k.payments)} payments · ${fmtNum(k.orders_paid)} orders`} />
           <Kpi label="Refunded" icon={RotateCcw} onClick={() => showLedger('Refunded')} value={money(k.refunded)} sub={`${fmtNum(k.refunds)} refunds · net ${money(k.net)}`} />
-          <Kpi label="Average order" icon={Receipt} value={money(k.avg_order)} sub="Payments received per paid order" />
-          <Kpi label="Registration value" icon={Wallet} value={money(k.registration_value)} sub={`${fmtNum(k.registrations)} registrations · ${money(k.dropped_value)} dropped`} />
-          <Kpi label="Still owed" icon={AlertCircle} value={money(k.owed)} sub={`${fmtNum(k.owed_registrations)} registrations on ${fmtNum(k.owed_orders)} orders`} />
+          <Kpi label="Average order" icon={Receipt} onClick={() => showLedger('Real payment')} value={money(k.avg_order)} sub="Payments received per paid order" />
+          <Kpi label="Registration value" icon={Wallet} onClick={() => jumpTo('value-courses')} value={money(k.registration_value)} sub={`${fmtNum(k.registrations)} registrations · ${money(k.dropped_value)} dropped`} />
+          <Kpi label="Still owed" icon={AlertCircle} onClick={() => jumpTo('unpaid')} value={money(k.owed)} sub={`${fmtNum(k.owed_registrations)} registrations on ${fmtNum(k.owed_orders)} orders`} />
           <Kpi label="Waived" icon={Gift} onClick={() => showLedger('Waived (no money)')} value={money(k.waived)} sub={`${money(k.voided)} voided payments`} />
         </div>
 
@@ -96,7 +96,7 @@ function Dashboard() {
           </ReportCard>
         </div>
 
-        <ReportCard title="Top courses by value" subtitle="The 20 SKUs with the highest registration value in the date range" filters={label} dataAsOf={d.data_as_of}
+        <ReportCard anchor="value-courses" title="Top courses by value" subtitle="The 20 SKUs with the highest registration value in the date range" filters={label} dataAsOf={d.data_as_of}
           table={{ columns: [
             { key: 'name', label: 'Course', link: { key: 'sku', href: r => `/classes/${encodeURIComponent(r.sku)}` } }, { key: 'sku', label: 'SKU' }, { key: 'unit', label: 'Unit' },
             { key: 'registrations', label: 'Registrations', num: true }, { key: 'dropped', label: 'Dropped', num: true }, { key: 'refunded', label: 'Refunded', num: true },
@@ -222,7 +222,7 @@ function Unpaid({ d, label }) {
     rows: d.unpaid,
   };
   return (
-    <ReportCard title="Enrolled but not yet paid" subtitle="Registrations whose order still has a balance due, newest first (not limited by the date range)" filters={label} dataAsOf={d.data_as_of} table={table}>
+    <ReportCard anchor="unpaid" title="Enrolled but not yet paid" subtitle="Registrations whose order still has a balance due, newest first (not limited by the date range)" filters={label} dataAsOf={d.data_as_of} table={table}>
       <div className="table-scroll max-h-[340px] rounded-lg border border-surface-3">
         <table className="w-full text-sm">
           <thead><tr className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 text-left">

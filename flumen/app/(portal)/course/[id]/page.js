@@ -4,8 +4,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
   useFetch, Loading, ErrorBox, PageShell, Crumbs, Metric, Panel, Table, Facts, StatusBadge, ProgressBar,
-  L, fmtDate, fmtDateTime, fmtNum, fmtPct,
-} from '@/components/portal';
+  L, fmtDate, fmtDateTime, fmtNum, fmtPct, jumpTo } from '@/components/portal';
 
 export default function CoursePage() {
   const { id } = useParams();
@@ -32,15 +31,15 @@ export default function CoursePage() {
 
       <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-4">
         {m.source === 'campusce'
-          ? <Metric label="Students" value={fmtNum(m.students)} sub={`${fmtNum(m.students_active)} active · ${fmtNum(m.students_completed)} completed · ${fmtNum(m.students_dropped)} dropped (CampusCE)`} />
-          : <Metric label="Students" value={fmtNum(m.students)} sub={`${fmtNum(m.students_active)} active · ${fmtNum(m.students_inactive)} inactive · ${fmtNum(m.students_completed)} completed`} />}
-        <Metric label="Avg completion" value={fmtPct(m.avg_completion_pct)} sub={`${fmtNum(m.finished_all)} finished every assignment`} />
-        <Metric label="Avg grade" value={fmtPct(m.avg_grade_pct)} sub="Current course score" />
-        <Metric label="Instructors" value={fmtNum(m.instructors)} sub={`${fmtNum(m.sections)} section${m.sections === 1 ? '' : 's'}`} />
-        <Metric label="Assignments" value={fmtNum(m.assignments_published)} sub={`${fmtNum(m.assignments)} including unpublished`} />
-        <Metric label="Quizzes" value={fmtNum(m.quizzes)} />
-        <Metric label="Graded submissions" value={fmtNum(m.graded_submissions)} />
-        <Metric label="Awaiting grading" value={fmtNum(m.awaiting_grading)} />
+          ? <Metric label="Students" onClick={() => jumpTo('students')} value={fmtNum(m.students)} sub={`${fmtNum(m.students_active)} active · ${fmtNum(m.students_completed)} completed · ${fmtNum(m.students_dropped)} dropped (CampusCE)`} />
+          : <Metric label="Students" onClick={() => jumpTo('students')} value={fmtNum(m.students)} sub={`${fmtNum(m.students_active)} active · ${fmtNum(m.students_inactive)} inactive · ${fmtNum(m.students_completed)} completed`} />}
+        <Metric label="Avg completion" onClick={() => jumpTo('students')} value={fmtPct(m.avg_completion_pct)} sub={`${fmtNum(m.finished_all)} finished every assignment`} />
+        <Metric label="Avg grade" onClick={() => jumpTo('students')} value={fmtPct(m.avg_grade_pct)} sub="Current course score" />
+        <Metric label="Instructors" onClick={() => jumpTo('instructors')} value={fmtNum(m.instructors)} sub={`${fmtNum(m.sections)} section${m.sections === 1 ? '' : 's'}`} />
+        <Metric label="Assignments" onClick={() => jumpTo('assignments')} value={fmtNum(m.assignments_published)} sub={`${fmtNum(m.assignments)} including unpublished`} />
+        <Metric label="Quizzes" onClick={() => jumpTo('assignments')} value={fmtNum(m.quizzes)} />
+        <Metric label="Graded submissions" onClick={() => jumpTo('assignments')} value={fmtNum(m.graded_submissions)} />
+        <Metric label="Awaiting grading" onClick={() => jumpTo('assignments')} value={fmtNum(m.awaiting_grading)} />
       </div>
 
       <Panel title="Course details">
@@ -55,7 +54,7 @@ export default function CoursePage() {
       </Panel>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-      <Panel title="Instructors" count={instructors.length}>
+      <Panel id="instructors" title="Instructors" count={instructors.length}>
         <Table
           rows={instructors}
           empty="No instructors are assigned yet."
@@ -126,7 +125,7 @@ export default function CoursePage() {
         </Panel>
       )}
 
-      <Panel title="Students in Canvas" count={students.length}>
+      <Panel id="students" title="Students in Canvas" count={students.length}>
         <Table
           rows={students}
           rowKey={r => r.enrollment_id}
@@ -146,7 +145,7 @@ export default function CoursePage() {
         />
       </Panel>
 
-      <Panel title="Assignments" count={assignments.length}>
+      <Panel id="assignments" title="Assignments" count={assignments.length}>
         <Table
           rows={assignments}
           rowKey={r => r.id}

@@ -8,8 +8,7 @@ import clsx from 'clsx';
 import { ArrowRight } from 'lucide-react';
 import {
   useFetch, Loading, ErrorBox, PageShell, Crumbs, Metric, Panel, Table, StatusBadge,
-  L, fmtNum, fmtPct,
-} from '@/components/portal';
+  L, fmtNum, fmtPct, jumpTo } from '@/components/portal';
 
 export default function GroupPage() {
   const { key } = useParams();
@@ -68,7 +67,7 @@ export default function GroupPage() {
         {g.key === 'cla'
           ? <Metric label="Short courses completed" value={fmtNum(m.short_completed)} sub={`of ${fmtNum(m.short_enrolled)} short-course enrollments`} href={`/browse/enrollments${q}`} />
           : <Metric label="Assignments" value={fmtNum(m.assignments)} sub="Published" href={`/browse/assignments${q}`} />}
-        <Metric label="Avg completion" value={fmtPct(m.avg_completion_pct)} sub={g.key === 'cla' ? 'Short courses completed, per learner' : 'Active students'} />
+        <Metric label="Avg completion" onClick={() => jumpTo('breakdown')} value={fmtPct(m.avg_completion_pct)} sub={g.key === 'cla' ? 'Short courses completed, per learner' : 'Active students'} />
       </div>
 
       {expected && (
@@ -92,7 +91,7 @@ export default function GroupPage() {
         </Panel>
       )}
 
-      <Panel title={g.breakdownTitle} count={breakdown.length}>
+      <Panel id="breakdown" title={g.breakdownTitle} count={breakdown.length}>
         <Table
           rows={breakdown}
           rowKey={r => r.label}

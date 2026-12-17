@@ -3,7 +3,7 @@
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { CalendarPlus, CircleDollarSign, PlayCircle, CalendarX2, CheckCircle2, XCircle } from 'lucide-react';
-import { useFetch, ErrorBox, Loading, PageShell, PageHeader, fmtNum, fmtDate, fmtDateTime } from '@/components/portal';
+import { useFetch, ErrorBox, Loading, PageShell, PageHeader, fmtNum, fmtDate, fmtDateTime, jumpTo } from '@/components/portal';
 import { ReportRegistry, useRegistry, ReportCard, TrendChart, Bars, ShareBars, Kpi, ExportMenu, fmtPeriod } from '@/components/charts';
 import { FilterBar, useFilters, describe } from '@/components/filters';
 import { useChartColors } from '@/components/theme';
@@ -77,7 +77,7 @@ function Dashboard() {
         <div className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
           <Kpi label="Extensions" icon={CalendarPlus} value={fmtNum(k.extensions)} onClick={() => show('')}
             sub={`${plural(k.students, 'student')} · ${plural(k.courses, 'course')}`} />
-          <Kpi label="Charged" icon={CircleDollarSign} value={money(k.charged)}
+          <Kpi label="Charged" icon={CircleDollarSign} value={money(k.charged)} onClick={() => jumpTo('ext-payment')}
             sub={`${fmtNum(k.paid)} paid (${money(k.paid_amt)})${k.due ? ` · ${fmtNum(k.due)} with ${money(k.due_amt)} due` : ''}`} />
           <Kpi label="In progress" icon={PlayCircle} value={fmtNum(k.in_progress + k.expiring)} onClick={() => show('In progress')}
             sub={k.expiring ? `${fmtNum(k.expiring)} expiring in 30 days` : 'Extended access still open'} />
@@ -131,7 +131,7 @@ function Dashboard() {
               { key: 'charged', label: 'Charged', num: true, fmt: money }], rows: d.by_unit }}>
             <Bars data={d.by_unit} horizontal catWidth={260} labels series={[{ key: 'extensions', label: 'Extensions' }]} />
           </ReportCard>
-          <ReportCard title="Payment" subtitle="Extensions by where the registration's order stands" filters={label} dataAsOf={d.data_as_of} minH={220}
+          <ReportCard anchor="ext-payment" title="Payment" subtitle="Extensions by where the registration's order stands" filters={label} dataAsOf={d.data_as_of} minH={220}
             table={{ columns: [{ key: 'label', label: 'Order payment' }, { key: 'value', label: 'Extensions', num: true }, { key: 'amount', label: 'Charged', num: true, fmt: money }], rows: d.payment }}>
             <div className="pt-2"><ShareBars items={payItems} colors={payItems.map(i => payColors[i.label])} /></div>
           </ReportCard>

@@ -7,7 +7,7 @@ import clsx from 'clsx';
 import {
   UserMinus, Percent, ShieldCheck, FlaskConical, Timer, Users, BarChart3, ListChecks, Search, Loader2, Plus, Trash2, Info, RotateCcw,
 } from 'lucide-react';
-import { useFetch, Loading, ErrorBox, PageShell, PageHeader, fmtNum, fmtDate, fmtDateTime } from '@/components/portal';
+import { useFetch, Loading, ErrorBox, PageShell, PageHeader, fmtNum, fmtDate, fmtDateTime, jumpTo } from '@/components/portal';
 import { ReportRegistry, useRegistry, ReportCard, TrendChart, Bars, ShareBars, Kpi, ExportMenu, fmtPeriod } from '@/components/charts';
 import { FilterBar, useFilters, describe, Segmented, GRAIN_LABEL } from '@/components/filters';
 import { useChartColors } from '@/components/theme';
@@ -161,12 +161,12 @@ function Overview({ d, f, label, query }) {
     <div className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
       <Kpi label="Drops" icon={UserMinus} value={fmtNum(k.shown.dropped)} onClick={() => drops('Drops')}
         sub={`${fmtNum(k.before_start)} before the class started · ${fmtNum(k.free_dropped)} in no-cost classes`} />
-      <Kpi label="Drop rate" icon={Percent} value={pct(k.shown.drop_rate)}
+      <Kpi label="Drop rate" icon={Percent} value={pct(k.shown.drop_rate)} onClick={() => jumpTo('drop-rate-program')}
         sub={f.tests ? `${pct(k.drop_rate)} without test enrollments` : (k.test_enrollments ? `${pct(k.drop_rate_with_tests)} if tests were counted` : 'No test enrollments in these filters')} />
       <Kpi label="Retention" icon={ShieldCheck} value={pct(k.retention_rate)} onClick={() => who('Enrollments', { kind: 'enrolled' })} sub={`${fmtNum(k.active)} in progress · ${fmtNum(k.completed)} completed`} />
       <Kpi label="Not counted as drops" icon={FlaskConical} onClick={() => who('Dropped in CampusCE but not counted as drops', { kind: 'not_counted' })} value={fmtNum((k.test_dropped || 0) + (k.switched || 0) + (k.never_paid || 0))}
         sub={`${fmtNum(k.test_dropped)} test · ${fmtNum(k.switched)} switched to another registration of the class · ${fmtNum(k.never_paid)} never paid`} />
-      <Kpi label="Median time to drop" icon={Timer} value={k.median_days === null ? '—' : `${k.median_days} d`} sub="From enrolling to being dropped" />
+      <Kpi label="Median time to drop" icon={Timer} onClick={() => jumpTo('drop-days')} value={k.median_days === null ? '—' : `${k.median_days} d`} sub="From enrolling to being dropped" />
       <Kpi label="Refunded" icon={RotateCcw} value={fmtNum(k.refunded)} onClick={() => who('Dropped and refunded', { kind: 'refunded' })} sub={`${fmtNum(k.students_dropped)} students dropped · ${fmtNum(k.still_in_canvas)} still active in Canvas`} />
     </div>
 
@@ -196,7 +196,7 @@ function Overview({ d, f, label, query }) {
     </ReportCard>
 
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-      <ReportCard title="Drop rate by program" subtitle="Dropped enrollments as a share of each program's enrollments" filters={label} dataAsOf={d.data_as_of}
+      <ReportCard anchor="drop-rate-program" title="Drop rate by program" subtitle="Dropped enrollments as a share of each program's enrollments" filters={label} dataAsOf={d.data_as_of}
         table={{ columns: [{ key: 'label', label: 'Program' },
           { key: 'enrollments', label: 'Enrollments', num: true, onClick: r => who(`Enrolled in ${r.label}`, { kind: 'enrolled', prog: r.key }) },
           { key: 'dropped', label: 'Dropped', num: true, onClick: r => drops(`Drops in ${r.label}`, { prog: r.key }) },
@@ -205,7 +205,7 @@ function Overview({ d, f, label, query }) {
         <Bars data={d.by_program} horizontal catWidth={210} labels valueFmt={pctFmt} series={[{ key: 'drop_rate', label: 'Drop rate', slot: 0 }]}
           onClick={r => drops(`Drops in ${r.label}`, { prog: r.key })} />
       </ReportCard>
-      <ReportCard title="How long before dropping" subtitle="Days between registering and being dropped (test enrollments left out)" filters={label} dataAsOf={d.data_as_of}
+      <ReportCard anchor="drop-days" title="How long before dropping" subtitle="Days between registering and being dropped (test enrollments left out)" filters={label} dataAsOf={d.data_as_of}
         table={{ columns: [{ key: 'label', label: 'Time enrolled' }, { key: 'value', label: 'Drops', num: true, onClick: r => drops(`Dropped after: ${r.label.toLowerCase()}`, { days: r.key }) }], rows: d.time_to_drop }}>
         <Bars data={d.time_to_drop} labels height={280} series={[{ key: 'value', label: 'Drops', slot: 0 }]}
           onClick={r => drops(`Dropped after: ${r.label.toLowerCase()}`, { days: r.key })} />

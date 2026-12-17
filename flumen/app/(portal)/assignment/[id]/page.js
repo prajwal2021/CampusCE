@@ -3,8 +3,7 @@
 import { useParams } from 'next/navigation';
 import {
   useFetch, Loading, ErrorBox, PageShell, Crumbs, Metric, Panel, Table, Facts, StatusBadge,
-  L, fmtDate, fmtDateTime, fmtNum,
-} from '@/components/portal';
+  L, fmtDate, fmtDateTime, fmtNum, jumpTo } from '@/components/portal';
 
 export default function AssignmentPage() {
   const { id } = useParams();
@@ -31,10 +30,10 @@ export default function AssignmentPage() {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-4">
-        <Metric label="Turned in" value={`${fmtNum(m.turned_in)} / ${fmtNum(m.students)}`} sub={`${fmtNum(m.not_submitted)} not submitted`} />
-        <Metric label="Graded" value={fmtNum(m.graded)} sub={`${fmtNum(m.awaiting_grading)} awaiting grading`} />
-        <Metric label="Average score" value={fmtNum(m.avg_score)} sub={a.points ? `out of ${fmtNum(a.points)}` : undefined} />
-        <Metric label="High / low" value={m.high_score === null ? '—' : `${fmtNum(m.high_score)} / ${fmtNum(m.low_score)}`} />
+        <Metric label="Turned in" onClick={() => jumpTo('work')} value={`${fmtNum(m.turned_in)} / ${fmtNum(m.students)}`} sub={`${fmtNum(m.not_submitted)} not submitted`} />
+        <Metric label="Graded" onClick={() => jumpTo('work')} value={fmtNum(m.graded)} sub={`${fmtNum(m.awaiting_grading)} awaiting grading`} />
+        <Metric label="Average score" onClick={() => jumpTo('work')} value={fmtNum(m.avg_score)} sub={a.points ? `out of ${fmtNum(a.points)}` : undefined} />
+        <Metric label="High / low" onClick={() => jumpTo('work')} value={m.high_score === null ? '—' : `${fmtNum(m.high_score)} / ${fmtNum(m.low_score)}`} />
       </div>
 
       <Panel title="Assignment details">
@@ -50,7 +49,7 @@ export default function AssignmentPage() {
         ]} />
       </Panel>
 
-      <Panel title="Student work" count={submissions.length}>
+      <Panel id="work" title="Student work" count={submissions.length}>
         <Table
           rows={submissions}
           rowKey={r => r.user_id}

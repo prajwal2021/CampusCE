@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import clsx from 'clsx';
 import { Users, PlayCircle, CheckCircle2, UserMinus, TrendingUp, Wallet, Search, FlaskConical, ExternalLink } from 'lucide-react';
-import { useFetch, Loading, ErrorBox, PageShell, PageHeader, Crumbs, StatusBadge, ProgressBar, fmtNum, fmtDate, fmtDateTime, linkCls } from '@/components/portal';
+import { useFetch, Loading, ErrorBox, PageShell, PageHeader, Crumbs, StatusBadge, ProgressBar, fmtNum, fmtDate, fmtDateTime, linkCls, jumpTo } from '@/components/portal';
 import { ReportRegistry, useRegistry, ReportCard, TrendChart, Bars, ShareBars, Kpi, ExportMenu, fmtPeriod } from '@/components/charts';
 import { Segmented } from '@/components/filters';
 import { useChartColors } from '@/components/theme';
@@ -89,8 +89,8 @@ function Report() {
           <Kpi label="In progress" icon={PlayCircle} onClick={() => whoHere('In progress', 'active')} value={fmtNum(k.active)} sub={`${fmtNum(k.in_canvas)} linked to Canvas`} />
           <Kpi label="Completed" icon={CheckCircle2} onClick={() => whoHere('Completed', 'completed')} value={fmtNum(k.completed)} sub={`${pct(k.completion_rate)} of enrollments`} />
           <Kpi label="Dropped" icon={UserMinus} onClick={() => whoHere('Dropped', 'dropped')} value={fmtNum(k.dropped)} sub={`Drop rate ${pct(k.drop_rate)}${k.refunded ? ` · ${fmtNum(k.refunded)} refunded` : ''}`} />
-          <Kpi label="Avg Canvas progress" icon={TrendingUp} value={pct(k.avg_progress)} sub={`${fmtNum(k.finished_all)} finished every assignment`} />
-          <Kpi label="Registration value" icon={Wallet} value={money(k.value)} sub={k.owing ? `${fmtNum(k.owing)} still owe a balance` : `${money(k.dropped_value)} dropped`} />
+          <Kpi label="Avg Canvas progress" icon={TrendingUp} onClick={() => whoHere('Assignment progress', 'progress')} value={pct(k.avg_progress)} sub={`${fmtNum(k.finished_all)} finished every assignment`} />
+          <Kpi label="Registration value" icon={Wallet} onClick={() => jumpTo('roster')} value={money(k.value)} sub={k.owing ? `${fmtNum(k.owing)} still owe a balance` : `${money(k.dropped_value)} dropped`} />
         </div>
 
         <ReportCard title="Over time" filters={label} dataAsOf={d.data_as_of}
@@ -175,7 +175,7 @@ function Roster({ d, label, tests }) {
     rows,
   };
   return (
-    <ReportCard title="Roster" subtitle="Everyone registered in this class, newest first" filters={label} dataAsOf={d.data_as_of} table={table}
+    <ReportCard anchor="roster" title="Roster" subtitle="Everyone registered in this class, newest first" filters={label} dataAsOf={d.data_as_of} table={table}
       right={<div className="flex flex-wrap items-center gap-2" data-no-export>
         <Segmented value={show} onChange={setShow} options={[{ value: 'all', label: `All ${base.length}` }, { value: 'Active', label: `In progress ${counts.Active}` },
           { value: 'Completed', label: `Completed ${counts.Completed}` }, { value: 'Dropped', label: `Dropped ${counts.Dropped}` }, { value: 'other', label: 'Other' }]} />

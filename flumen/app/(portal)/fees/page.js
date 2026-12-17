@@ -75,7 +75,7 @@ function Dashboard() {
             sub={k.fee_due_n ? `${money(k.fee_due_amt)} in fees on unpaid orders` : 'Every fee order is settled'} />
           <Kpi label="Discounts & scholarships" icon={BadgePercent} value={fmtNum(k.disc_n)} onClick={() => show('')}
             sub={`${money(-k.disc_amt)} given · ${plural(k.disc_students, 'student')}`} />
-          <Kpi label="Fee and discount lines" icon={Users} value={fmtNum(k.lines)} sub="Every line in this view" />
+          <Kpi label="Fee and discount lines" icon={Users} value={fmtNum(k.lines)} onClick={() => show('')} sub="Every line in this view" />
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">

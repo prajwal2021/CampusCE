@@ -3,7 +3,7 @@ import { q } from '@/lib/db';
 import { groupExpr, groupLabelExpr } from '@/lib/portal';
 import { parseFilters, Params } from '@/lib/filters';
 import { isTestReg } from '@/lib/exclusions';
-import { REG, R_DROP, R_DONE, R_ACTIVE, AS_OF_SQL, regWhere } from '@/lib/cce';
+import { REG, R_DROP, R_DONE, R_ACTIVE, AS_OF_SQL, regWhere, DONE_AT, KIND_EXPR, KINDS as OFFERING_TYPES } from '@/lib/cce';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,7 +28,9 @@ const KINDS = {
 const DAYS = { t0: [0, 1], t1: [1, 8], t2: [8, 31], t3: [31, 91], t4: [91, 100000] };
 
 /**
- * GET /api/portal/who?kind=dropped&[usual filters]&on=registered|dropped&unit&prog&sku&term&by&period&days&test=real|test|all&progress=1
+ * GET /api/portal/who?kind=dropped&[usual filters]&on=registered|dropped&unit&prog&sku&term&by&period&days&test=real|test|all&progress=1&otype
+ *   on=done: the completion date the Completions page uses (completion date, else when CampusCE last changed it).
+ *   otype: offering type (Microcertificate, MC program course, Short course, Course).
  * The people behind a number on any page: the registrations it counts, with who they are, the class and what happened.
  *   on:     which date the page's date range (and `period`) applies to: registration date (default) or drop date.
  *   unit / prog / sku / by: narrow to a CampusCE unit, a program key, a class SKU or the CampusCE user who changed it.
@@ -40,7 +42,7 @@ export async function GET(request) {
     const sp = new URL(request.url).searchParams;
     const f = parseFilters(sp);
     const kind = KINDS[sp.get('kind')] || KINDS.dropped;
-    const on = sp.get('on') === 'dropped' ? 'r.dropped_at' : sp.get('on') === 'completed' ? 'r.completed_at' : 'r.registered_at';
+    const on = sp.get('on') === 'dropped' ? 'r.dropped_at' : sp.get('on') === 'completed' ? 'r.completed_at' : sp.get('on') === 'done' ? DONE_AT('r') : 'r.registered_at';
     const T = isTestReg('r');
     // Canvas assignment progress per row: on the progress list, or when asked (progress=1)
     const progress = !!kind.progress || sp.get('progress') === '1';
@@ -52,6 +54,7 @@ export async function GET(request) {
     if (sp.get('unit')) w.push(sp.get('unit') === 'Unassigned' ? 'r.unit IS NULL' : `r.unit = ${p.add(sp.get('unit'))}`);
     if (sp.get('prog')) w.push(`${groupExpr('r')} = ${p.add(sp.get('prog'))}`);
     if (sp.get('sku')) w.push(`r.sku = ${p.add(sp.get('sku'))}`);
+    if (OFFERING_TYPES.includes(sp.get('otype'))) w.push(`${KIND_EXPR('r')} = ${p.add(sp.get('otype'))}`);
     if (sp.get('term')) w.push(sp.get('term') === 'No term' ? 'r.term IS NULL' : `r.term = ${p.add(sp.get('term'))}`);
     if (sp.get('by')) w.push(sp.get('by') === 'Unknown' ? 'r.changed_by IS NULL' : `r.changed_by = ${p.add(sp.get('by'))}`);
     if (sp.get('period') && !Number.isNaN(Date.parse(sp.get('period')))) {

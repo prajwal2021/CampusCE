@@ -3,7 +3,7 @@
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { CalendarX2, CalendarCheck2, CalendarClock, CalendarDays, HelpCircle, Hourglass } from 'lucide-react';
-import { useFetch, ErrorBox, Loading, PageShell, PageHeader, fmtNum, fmtDateTime } from '@/components/portal';
+import { useFetch, ErrorBox, Loading, PageShell, PageHeader, fmtNum, fmtDateTime, jumpTo } from '@/components/portal';
 import { ReportRegistry, useRegistry, ReportCard, TrendChart, Bars, ShareBars, Kpi, ExportMenu, fmtPeriod } from '@/components/charts';
 import { FilterBar, useFilters, describe } from '@/components/filters';
 import { useChartColors } from '@/components/theme';
@@ -83,7 +83,7 @@ function Dashboard() {
           <Kpi label="Expiring in 30 days" icon={CalendarClock} value={fmtNum(k.expiring)} onClick={() => show('Expiring in 30 days')} sub="Not completed yet" />
           <Kpi label="Access open" icon={CalendarDays} value={fmtNum(k.open + k.done_open)} onClick={() => show('Access open')}
             sub={`${fmtNum(k.open)} in progress · ${fmtNum(k.done_open)} already completed`} />
-          <Kpi label="Average access period" icon={Hourglass} value={k.avg_days === null ? '—' : `${fmtNum(k.avg_days)} days`} sub="Registration to access end" />
+          <Kpi label="Average access period" icon={Hourglass} onClick={() => jumpTo('access-length')} value={k.avg_days === null ? '—' : `${fmtNum(k.avg_days)} days`} sub="Registration to access end" />
           <Kpi label="No access date" icon={HelpCircle} value={k.no_date === null ? '—' : fmtNum(k.no_date)} onClick={k.no_date ? () => show('No access date') : undefined}
             sub={k.no_date === null ? 'Not shown with a date range' : 'CampusCE has no access end date'} />
         </div>
@@ -119,7 +119,7 @@ function Dashboard() {
             <Bars data={d.by_unit} horizontal catWidth={260} stacked
               series={[{ key: 'expired_open', label: 'Expired, not completed', slot: 0 }, { key: 'expired_done', label: 'Expired, completed', slot: 2 }, { key: 'expiring', label: 'Expiring in 30 days', slot: 3 }, { key: 'open', label: 'Access open', slot: 1 }]} />
           </ReportCard>
-          <ReportCard title="Length of access" subtitle="From registration to access end" filters={label} dataAsOf={d.data_as_of} minH={220}
+          <ReportCard anchor="access-length" title="Length of access" subtitle="From registration to access end" filters={label} dataAsOf={d.data_as_of} minH={220}
             table={{ columns: [{ key: 'label', label: 'Access period' }, { key: 'value', label: 'Registrations', num: true }], rows: d.lengths }}>
             <Bars data={d.lengths} labels series={[{ key: 'value', label: 'Registrations' }]} height={240} />
           </ReportCard>

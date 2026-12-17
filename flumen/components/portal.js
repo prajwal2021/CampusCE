@@ -133,18 +133,30 @@ export function Crumbs({ items }) {
   );
 }
 
-export function Metric({ label, value, sub, href }) {
+/** Scroll to an element on the page (a tile pointing at the report or panel that breaks its number down). */
+export function jumpTo(id) {
+  if (typeof document !== 'undefined') document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+export function Metric({ label, value, sub, href, onClick }) {
   const body = (
     <>
       <div className="flex items-center justify-between gap-2">
         <p className="metric-label">{label}</p>
-        {href && <ChevronRight className="w-4 h-4 text-zinc-600 group-hover:text-accent group-hover:translate-x-0.5 transition-all" />}
+        {(href || onClick) && <ChevronRight className="w-4 h-4 text-zinc-600 group-hover:text-accent group-hover:translate-x-0.5 transition-all" />}
       </div>
       <p className="metric-value mt-2">{value}</p>
       {sub && <p className="text-xs text-zinc-500 mt-1">{sub}</p>}
     </>
   );
   const base = 'card-sm block relative overflow-hidden';
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} className={clsx(base, 'w-full text-left group hover:border-accent/50 hover:-translate-y-0.5 hover:shadow-pop transition-all duration-200')}>
+        {body}
+      </button>
+    );
+  }
   return href
     ? <Link href={href} className={clsx(base, 'group hover:border-accent/50 hover:-translate-y-0.5 hover:shadow-pop transition-all duration-200')}>
         {body}
@@ -152,9 +164,9 @@ export function Metric({ label, value, sub, href }) {
     : <div className={base}>{body}</div>;
 }
 
-export function Panel({ title, count, right, children }) {
+export function Panel({ title, count, right, children, id }) {
   return (
-    <section className="card p-0 overflow-hidden">
+    <section id={id} className="card p-0 overflow-hidden scroll-mt-4">
       <div className="px-5 py-3.5 border-b border-surface-4 flex items-center gap-3">
         <h2 className="text-sm font-semibold text-zinc-100">{title}</h2>
         {count !== undefined && <span className="px-2 py-0.5 rounded-full bg-surface-1 text-xs text-zinc-500 tabular-nums">{fmtNum(count)}</span>}

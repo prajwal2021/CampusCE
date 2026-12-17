@@ -3,11 +3,12 @@
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { CheckCircle2, GraduationCap, Award, BookOpen, Timer, Percent } from 'lucide-react';
-import { useFetch, ErrorBox, Loading, PageShell, PageHeader, fmtNum, fmtDateTime } from '@/components/portal';
+import { useFetch, ErrorBox, Loading, PageShell, PageHeader, fmtNum, fmtDateTime, jumpTo } from '@/components/portal';
 import { ReportRegistry, useRegistry, ReportCard, TrendChart, Bars, ShareBars, Kpi, ExportMenu, fmtPeriod } from '@/components/charts';
 import { FilterBar, useFilters, describe } from '@/components/filters';
 import { useChartColors } from '@/components/theme';
 import ListTable from '@/components/ListTable';
+import { useWho } from '@/components/who';
 import { downloadExcel, downloadPDF } from '@/lib/export';
 
 const TYPE_LABEL = { Microcertificate: 'Microcertificates', 'MC program course': 'MC program courses (10K)', 'Short course': 'CLA short courses', Course: 'Other courses' };
@@ -26,6 +27,8 @@ function Dashboard() {
   const { f, set, query, scope } = useFilters();
   const sp = useSearchParams();
   const type = sp.get('type') || '';
+  const result = sp.get('result') || '';
+  const [whoEl, who] = useWho(query);
   const { data: d, error, loading } = useFetch(`/portal/completions?${query}${type ? `&type=${encodeURIComponent(type)}` : ''}`);
   const c = useChartColors();
 
@@ -42,6 +45,7 @@ function Dashboard() {
   if (!d && loading) return <PageShell>{header}<Loading /></PageShell>;
 
   const k = d.kpis;
+  const show = r => { set({ result: r }); jumpTo('completion-records'); };
   // the list shows the same completions: date range on the completion date, type as its status filter
   const listExtra = new URLSearchParams({ ...(f.from && { from: f.from }), ...(f.to && { to: f.to }), ...(f.course && { course: f.course }), ...(f.tests && { tests: 'include' }), ...(type && { kind: type }) }).toString();
   const typeSelect = (
@@ -61,14 +65,15 @@ function Dashboard() {
 
       <div className={loading ? 'opacity-60 transition-opacity space-y-6' : 'space-y-6'}>
         <div className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
-          <Kpi label="Completions" icon={CheckCircle2} value={fmtNum(k.completions)} sub={`${fmtNum(k.passed)} passed · ${fmtNum(k.failed)} failed · ${fmtNum(k.incomplete)} incomplete`} />
+          <Kpi label="Completions" icon={CheckCircle2} value={fmtNum(k.completions)} onClick={() => show('')} sub={`${fmtNum(k.passed)} passed · ${fmtNum(k.failed)} failed · ${fmtNum(k.incomplete)} incomplete`} />
           <Kpi label="Students who completed" icon={GraduationCap} value={fmtNum(k.completers)}
+            onClick={() => who('Students who completed', { kind: 'completed', on: 'done', view: 'student', ...(type && { otype: type }) })}
             sub={k.completers ? `${(k.completions / k.completers).toFixed(1)} courses each` : null} />
           <Kpi label="Microcertificates" icon={Award} value={fmtNum(k.microcertificates)} onClick={() => set({ type: 'Microcertificate' })}
             sub={`${fmtNum(k.mc_courses)} MC program courses · ${fmtNum(k.short_courses)} CLA short courses`} />
-          <Kpi label="Pass rate" icon={BookOpen} value={pct(k.pass_rate)} sub="Completions with a passing (or no) grade" />
-          <Kpi label="Completion rate" icon={Percent} value={pct(k.completion_rate)} sub={`${fmtNum(k.enrolled)} enrollments in these courses, any date`} />
-          <Kpi label="Median time to complete" icon={Timer} value={k.median_days === null ? '—' : `${fmtNum(k.median_days)} days`}
+          <Kpi label="Pass rate" icon={BookOpen} value={pct(k.pass_rate)} onClick={() => show('Passed')} sub="Completions with a passing (or no) grade" />
+          <Kpi label="Completion rate" icon={Percent} value={pct(k.completion_rate)} onClick={() => jumpTo('by-course')} sub={`${fmtNum(k.enrolled)} enrollments in these courses, any date`} />
+          <Kpi label="Median time to complete" icon={Timer} value={k.median_days === null ? '—' : `${fmtNum(k.median_days)} days`} onClick={() => jumpTo('time-to-complete')}
             sub={k.after_access ? `${fmtNum(k.after_access)} completed after access ended` : 'From registration to completion'} />
         </div>
 
@@ -86,7 +91,7 @@ function Dashboard() {
               series={[{ key: 'completed', label: 'Completed', slot: 2 }, { key: 'active', label: 'In progress', slot: 1 }, { key: 'dropped', label: 'Dropped', slot: 0 }]}
               onClick={x => { const t = x?.payload?.key || x?.key; if (t) set({ type: t }); }} />
           </ReportCard>
-          <ReportCard title="Time to complete" subtitle="From registration to completion" filters={label} dataAsOf={d.data_as_of} minH={220}
+          <ReportCard anchor="time-to-complete" title="Time to complete" subtitle="From registration to completion" filters={label} dataAsOf={d.data_as_of} minH={220}
             table={{ columns: [{ key: 'label', label: 'Took' }, { key: 'value', label: 'Completions', num: true }], rows: d.speed }}>
             <div className="pt-2"><ShareBars items={d.speed} colors={[c.series[2], c.series[1], c.series[0], c.series[3], c.axis]} /></div>
           </ReportCard>
@@ -108,7 +113,7 @@ function Dashboard() {
           </ReportCard>
         </div>
 
-        <ReportCard title="By course" subtitle="Courses (SKUs) with completions or students in progress; every enrollment in scope, any date"
+        <ReportCard anchor="by-course" title="By course" subtitle="Courses (SKUs) with completions or students in progress; every enrollment in scope, any date"
           filters={label} dataAsOf={d.data_as_of}
           table={{ columns: [
             { key: 'name', label: 'Course', link: { key: 'id', href: r => `/course/${r.id}` } }, { key: 'sku', label: 'SKU' }, { key: 'type', label: 'Type' },
@@ -120,15 +125,16 @@ function Dashboard() {
             onClick={x => { const id = x?.payload?.id || x?.id; if (id) set({ course: String(id) }); }} />
         </ReportCard>
 
-        <div className="space-y-3">
+        <div className="space-y-3 scroll-mt-4" id="completion-records">
           <div>
             <h2 className="section-title">Students who completed</h2>
             <p className="text-xs text-zinc-500 mt-0.5">One row per completed course, matching the filters above. Filter by Result in the list (passed, failed, incomplete), search by name, CampusCE # or SKU, and export every matching row.</p>
           </div>
-          <ListTable key={`${scope}-${f.group}-${listExtra}-${type}`} type="completions" group={f.group} extra={listExtra}
-            initialSort="completed" initialDir="desc" filtersLabel={label} />
+          <ListTable key={`${scope}-${f.group}-${listExtra}-${type}-${result}`} type="completions" group={f.group} extra={listExtra}
+            initialStatus={result} initialSort="completed" initialDir="desc" filtersLabel={label} />
         </div>
 
+        {whoEl}
         {d.data_as_of && <p className="text-xs text-zinc-500">CampusCE data as of {fmtDateTime(d.data_as_of)} CST (synced every 5 minutes). Completed means CampusCE has a completion date or a grade for the registration; when it has only a grade, the completion date is when CampusCE last changed it. Microcertificates are the CLA microcertificates (90x, 91x, 92x ending in 0 or 7) and any CampusCE course titled MicroCertificate; MC program courses are the single courses of the 10K program (sections coded -MC1, -MC2…). Canvas scores come from the linked Canvas enrollment.</p>}
       </div>
     </PageShell>

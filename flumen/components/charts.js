@@ -91,7 +91,7 @@ export function ExportMenu({ onPDF, onExcel, onCSV, label = 'Export', compact = 
  * A titled chart with a Chart/Table switch and exports. table: { columns, rows } is the data behind the
  * chart, shown in table view and written to the exports.
  */
-export function ReportCard({ title, subtitle, table, filters, dataAsOf, children, className, right, minH = 300, footer }) {
+export function ReportCard({ title, subtitle, table, filters, dataAsOf, children, className, right, minH = 300, footer, anchor }) {
   const [view, setView] = useState('chart');
   const chartRef = useRef(null);
   const reg = useRegistry();
@@ -105,7 +105,7 @@ export function ReportCard({ title, subtitle, table, filters, dataAsOf, children
   const csv = () => downloadCSV({ title, table, filters, dataAsOf });
 
   return (
-    <section className={clsx('card p-0 flex flex-col', className)}>
+    <section id={anchor} className={clsx('card p-0 flex flex-col scroll-mt-4', className)}>
       <div className="px-5 pt-4 pb-3 flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <h3 className="section-title">{title}</h3>

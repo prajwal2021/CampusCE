@@ -3,8 +3,7 @@
 import { useParams } from 'next/navigation';
 import {
   useFetch, Loading, ErrorBox, PageShell, Crumbs, Metric, Panel, Table, Facts, StatusBadge, ProgressBar,
-  L, fmtDate, fmtDateTime, fmtNum, fmtPct,
-} from '@/components/portal';
+  L, fmtDate, fmtDateTime, fmtNum, fmtPct, jumpTo } from '@/components/portal';
 
 export default function SectionPage() {
   const { id } = useParams();
@@ -31,10 +30,10 @@ export default function SectionPage() {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-4">
-        <Metric label="Students" value={fmtNum(m.students)} sub={`${fmtNum(m.students_active)} active · ${fmtNum(m.students_inactive)} inactive`} />
-        <Metric label="Avg completion" value={fmtPct(m.avg_completion_pct)} sub={`${fmtNum(m.finished_all)} finished every assignment`} />
-        <Metric label="Avg grade" value={fmtPct(m.avg_grade_pct)} />
-        <Metric label="Instructors" value={fmtNum(instructors.length)} sub="On the course" />
+        <Metric label="Students" onClick={() => jumpTo('students')} value={fmtNum(m.students)} sub={`${fmtNum(m.students_active)} active · ${fmtNum(m.students_inactive)} inactive`} />
+        <Metric label="Avg completion" onClick={() => jumpTo('students')} value={fmtPct(m.avg_completion_pct)} sub={`${fmtNum(m.finished_all)} finished every assignment`} />
+        <Metric label="Avg grade" onClick={() => jumpTo('students')} value={fmtPct(m.avg_grade_pct)} />
+        <Metric label="Instructors" onClick={() => jumpTo('instructors')} value={fmtNum(instructors.length)} sub="On the course" />
       </div>
 
       <Panel title="Section details">
@@ -45,7 +44,7 @@ export default function SectionPage() {
         ]} />
       </Panel>
 
-      <Panel title="Instructors" count={instructors.length}>
+      <Panel id="instructors" title="Instructors" count={instructors.length}>
         <Table
           rows={instructors}
           columns={[
@@ -56,7 +55,7 @@ export default function SectionPage() {
         />
       </Panel>
 
-      <Panel title="Students" count={students.length}>
+      <Panel id="students" title="Students" count={students.length}>
         <Table
           rows={students}
           rowKey={r => r.enrollment_id}

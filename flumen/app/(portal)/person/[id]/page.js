@@ -4,8 +4,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
   useFetch, Loading, ErrorBox, PageShell, Crumbs, Metric, Panel, Table, StatusBadge, ProgressBar,
-  L, linkCls, IdPill, fmtDate, fmtDateTime, fmtNum, fmtPct,
-} from '@/components/portal';
+  L, linkCls, IdPill, fmtDate, fmtDateTime, fmtNum, fmtPct, jumpTo } from '@/components/portal';
 
 export default function PersonPage() {
   const { id } = useParams();
@@ -43,22 +42,22 @@ export default function PersonPage() {
 
       {isStudent && (
         <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-4">
-          <Metric label="Courses" value={fmtNum(m.courses_taking)} sub={`${fmtNum(m.courses_active)} active · ${fmtNum(m.courses_completed)} completed · ${fmtNum(m.courses_inactive)} inactive`} />
-          <Metric label="Avg completion" value={fmtPct(m.avg_completion_pct)} sub="Across their courses" />
-          <Metric label="Avg grade" value={fmtPct(m.avg_grade_pct)} sub="Current course scores" />
-          <Metric label="Assignments done" value={fmtNum(m.submitted_assignments)} sub={`${fmtNum(m.graded_assignments)} graded`} />
-          {exts.length > 0 && <Metric label="Extensions" value={fmtNum(exts.length)} sub={`${money(exts.reduce((s, e) => s + (e.amount || 0), 0))} charged · ${fmtNum(exts.filter(e => e.payment === 'Paid').length)} paid`} />}
+          <Metric label="Courses" onClick={() => jumpTo('enrolled')} value={fmtNum(m.courses_taking)} sub={`${fmtNum(m.courses_active)} active · ${fmtNum(m.courses_completed)} completed · ${fmtNum(m.courses_inactive)} inactive`} />
+          <Metric label="Avg completion" onClick={() => jumpTo('enrolled')} value={fmtPct(m.avg_completion_pct)} sub="Across their courses" />
+          <Metric label="Avg grade" onClick={() => jumpTo('enrolled')} value={fmtPct(m.avg_grade_pct)} sub="Current course scores" />
+          <Metric label="Assignments done" onClick={() => jumpTo('work')} value={fmtNum(m.submitted_assignments)} sub={`${fmtNum(m.graded_assignments)} graded`} />
+          {exts.length > 0 && <Metric label="Extensions" onClick={() => jumpTo('extensions')} value={fmtNum(exts.length)} sub={`${money(exts.reduce((s, e) => s + (e.amount || 0), 0))} charged · ${fmtNum(exts.filter(e => e.payment === 'Paid').length)} paid`} />}
         </div>
       )}
       {!isStudent && isInstructor && (
         <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-4">
-          <Metric label="Courses teaching" value={fmtNum(m.courses_teaching)} />
-          <Metric label="Active students" value={fmtNum(teaching.reduce((s, r) => s + Number(r.students), 0))} sub="Across their courses" />
+          <Metric label="Courses teaching" onClick={() => jumpTo('teaching')} value={fmtNum(m.courses_teaching)} />
+          <Metric label="Active students" onClick={() => jumpTo('teaching')} value={fmtNum(teaching.reduce((s, r) => s + Number(r.students), 0))} sub="Across their courses" />
         </div>
       )}
 
       {isStudent && (
-        <Panel title="Enrolled in" count={taking.length}>
+        <Panel id="enrolled" title="Enrolled in" count={taking.length}>
           <Table
             rows={taking}
             rowKey={r => r.enrollment_id}
@@ -81,7 +80,7 @@ export default function PersonPage() {
       )}
 
       {exts.length > 0 && (
-        <Panel title="Extensions" count={exts.length}>
+        <Panel id="extensions" title="Extensions" count={exts.length}>
           <Table
             rows={exts}
             rowKey={r => r.id}
@@ -126,7 +125,7 @@ export default function PersonPage() {
       )}
 
       {isInstructor && (
-        <Panel title="Teaching" count={teaching.length}>
+        <Panel id="teaching" title="Teaching" count={teaching.length}>
           <Table
             rows={teaching}
             rowKey={r => r.enrollment_id}
@@ -144,7 +143,7 @@ export default function PersonPage() {
       )}
 
       {isStudent && (
-        <Panel title="Recent assignment work" count={submissions.length}>
+        <Panel id="work" title="Recent assignment work" count={submissions.length}>
           <Table
             rows={submissions}
             rowKey={r => `${r.assignment_id}-${r.submitted_at}`}

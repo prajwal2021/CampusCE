@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import clsx from 'clsx';
 import { TrendingUp, CheckCircle2, ArrowLeftRight, Layers, Activity, GraduationCap, Info } from 'lucide-react';
-import { useFetch, Loading, ErrorBox, PageShell, PageHeader, fmtNum, fmtDateTime } from '@/components/portal';
+import { useFetch, Loading, ErrorBox, PageShell, PageHeader, fmtNum, fmtDateTime, jumpTo } from '@/components/portal';
 import { ReportRegistry, useRegistry, ReportCard, TrendChart, Bars, ShareBars, Kpi, Delta, ExportMenu, fmtPeriod, pctChange } from '@/components/charts';
 import { FilterBar, useFilters, describe, GRAIN_LABEL } from '@/components/filters';
 import { useChartColors } from '@/components/theme';
@@ -129,10 +129,10 @@ function Completion({ e, r, label }) {
       </p>
     </div>
     <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-      <Kpi label="Finished all assignments" icon={CheckCircle2} value={pct(k.finished_rate)} sub={`${fmtNum(k.finished_all)} of ${fmtNum(k.with_assignments)} enrollments in courses with assignments`} />
-      <Kpi label="Completed in CampusCE" value={pct(k.completion_rate)} sub={`${fmtNum(k.completed)} of ${fmtNum(k.enrollments)} enrollments`} />
-      <Kpi label="Avg assignment progress" value={pct(k.avg_progress)} sub="Published assignments turned in" />
-      <Kpi label="Avg current grade" value={r.grades.avg === null ? '—' : `${r.grades.avg}%`} sub={`${fmtNum(r.grades.graded)} enrollments with a grade`} />
+      <Kpi label="Finished all assignments" icon={CheckCircle2} onClick={() => jumpTo('rep-leaderboard')} value={pct(k.finished_rate)} sub={`${fmtNum(k.finished_all)} of ${fmtNum(k.with_assignments)} enrollments in courses with assignments`} />
+      <Kpi label="Completed in CampusCE" onClick={() => jumpTo('rep-final-grades')} value={pct(k.completion_rate)} sub={`${fmtNum(k.completed)} of ${fmtNum(k.enrollments)} enrollments`} />
+      <Kpi label="Avg assignment progress" onClick={() => jumpTo('rep-progress')} value={pct(k.avg_progress)} sub="Published assignments turned in" />
+      <Kpi label="Avg current grade" onClick={() => jumpTo('rep-grades')} value={r.grades.avg === null ? '—' : `${r.grades.avg}%`} sub={`${fmtNum(r.grades.graded)} enrollments with a grade`} />
     </div>
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
       <ReportCard title="Completion rate by program" subtitle="Both completion measures, as a share of enrollments" filters={label} dataAsOf={e.data_as_of}
@@ -140,20 +140,20 @@ function Completion({ e, r, label }) {
         <Bars data={byProgram} horizontal catWidth={210} labels valueFmt={v => `${v}%`}
           series={[{ key: 'finished_rate', label: 'Finished all assignments' }, { key: 'completion_rate', label: 'Completed in CampusCE' }]} />
       </ReportCard>
-      <ReportCard title="Grade distribution" subtitle="Canvas: current course score of each graded enrollment" filters={label} dataAsOf={e.data_as_of}
+      <ReportCard anchor="rep-grades" title="Grade distribution" subtitle="Canvas: current course score of each graded enrollment" filters={label} dataAsOf={e.data_as_of}
         table={{ columns: [{ key: 'label', label: 'Score band' }, { key: 'value', label: 'Enrollments', num: true }], rows: r.grades.bands }}>
         <Bars data={r.grades.bands} labels series={[{ key: 'value', label: 'Enrollments' }]} />
       </ReportCard>
     </div>
-    <ReportCard title="Final grades in CampusCE" subtitle="The final grade or result CampusCE recorded for each registration" filters={label} dataAsOf={e.data_as_of}
+    <ReportCard anchor="rep-final-grades" title="Final grades in CampusCE" subtitle="The final grade or result CampusCE recorded for each registration" filters={label} dataAsOf={e.data_as_of}
       table={{ columns: [{ key: 'label', label: 'Grade' }, { key: 'value', label: 'Registrations', num: true }], rows: r.campusce_grades || [] }}>
       <Bars data={r.campusce_grades || []} labels height={280} series={[{ key: 'value', label: 'Registrations' }]} />
     </ReportCard>
-    <ReportCard title="Course completion leaderboard" subtitle="Share of students who finished every assignment, in the 15 largest courses" filters={label} dataAsOf={e.data_as_of}
+    <ReportCard anchor="rep-leaderboard" title="Course completion leaderboard" subtitle="Share of students who finished every assignment, in the 15 largest courses" filters={label} dataAsOf={e.data_as_of}
       table={{ columns: [{ key: 'name', label: 'Course', link: { key: 'id', href: x => `/course/${x.id}` } }, { key: 'sku', label: 'SKU' }, { key: 'enrollments', label: 'Enrollments', num: true }, { key: 'finished_all', label: 'Finished all', num: true }, { key: 'finished_rate', label: 'Finished %', num: true, fmt: pctFmt }, { key: 'completed', label: 'Completed', num: true }, { key: 'completion_rate', label: 'Completed %', num: true, fmt: pctFmt }], rows: leaders }}>
       <Bars data={leaders} category="name" horizontal catWidth={320} labels valueFmt={v => `${v}%`} series={[{ key: 'finished_rate', label: 'Finished all assignments' }]} />
     </ReportCard>
-    <ReportCard title="Assignment progress" subtitle="Share of published assignments each enrollment has turned in" filters={label} dataAsOf={e.data_as_of}
+    <ReportCard anchor="rep-progress" title="Assignment progress" subtitle="Share of published assignments each enrollment has turned in" filters={label} dataAsOf={e.data_as_of}
       table={{ columns: [{ key: 'label', label: 'Progress' }, { key: 'value', label: 'Enrollments', num: true }], rows: e.progress }}>
       <Bars data={e.progress} labels series={[{ key: 'value', label: 'Enrollments' }]} />
     </ReportCard>
@@ -179,11 +179,11 @@ function Comparison({ r, f, label, asOf }) {
       <p>{note}Comparing <span className="font-semibold text-zinc-200">{nameA}</span> with <span className="font-semibold text-zinc-200">{nameB}</span> ({cmp.mode === 'yoy' ? 'same dates last year' : 'the period just before'}).</p>
     </div>
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      <Kpi label="Enrollments" value={fmtNum(t.current.enrollments)} delta={<Delta cur={t.current.enrollments} prev={t.previous.enrollments} suffix={`vs ${fmtNum(t.previous.enrollments)}`} />} />
-      <Kpi label="Students" value={fmtNum(t.current.students)} delta={<Delta cur={t.current.students} prev={t.previous.students} suffix={`vs ${fmtNum(t.previous.students)}`} />} sub="Counted per program" />
-      <Kpi label="Completions" value={fmtNum(t.current.completed)} delta={<Delta cur={t.current.completed} prev={t.previous.completed} suffix={`vs ${fmtNum(t.previous.completed)}`} />} />
+      <Kpi label="Enrollments" onClick={() => jumpTo('rep-cmp-enr')} value={fmtNum(t.current.enrollments)} delta={<Delta cur={t.current.enrollments} prev={t.previous.enrollments} suffix={`vs ${fmtNum(t.previous.enrollments)}`} />} />
+      <Kpi label="Students" onClick={() => jumpTo('rep-cmp-enr')} value={fmtNum(t.current.students)} delta={<Delta cur={t.current.students} prev={t.previous.students} suffix={`vs ${fmtNum(t.previous.students)}`} />} sub="Counted per program" />
+      <Kpi label="Completions" onClick={() => jumpTo('rep-cmp-comp')} value={fmtNum(t.current.completed)} delta={<Delta cur={t.current.completed} prev={t.previous.completed} suffix={`vs ${fmtNum(t.previous.completed)}`} />} />
     </div>
-    <ReportCard title="Enrollments by program: period comparison" subtitle={`${nameA} against ${nameB}`} filters={label} dataAsOf={asOf}
+    <ReportCard anchor="rep-cmp-enr" title="Enrollments by program: period comparison" subtitle={`${nameA} against ${nameB}`} filters={label} dataAsOf={asOf}
       table={{ columns: [
         { key: 'label', label: 'Program' }, { key: 'cur_enr', label: 'Enrollments (this)', num: true }, { key: 'prev_enr', label: 'Enrollments (before)', num: true },
         { key: 'chg_enr', label: 'Change', num: true, fmt: chg }, { key: 'cur_comp', label: 'Completed (this)', num: true }, { key: 'prev_comp', label: 'Completed (before)', num: true },
@@ -191,7 +191,7 @@ function Comparison({ r, f, label, asOf }) {
       ], rows }}>
       <Bars data={rows} horizontal catWidth={210} series={[{ key: 'cur_enr', label: nameA }, { key: 'prev_enr', label: nameB }]} />
     </ReportCard>
-    <ReportCard title="Completions by program: period comparison" subtitle={`${nameA} against ${nameB}`} filters={label} dataAsOf={asOf}
+    <ReportCard anchor="rep-cmp-comp" title="Completions by program: period comparison" subtitle={`${nameA} against ${nameB}`} filters={label} dataAsOf={asOf}
       table={{ columns: [{ key: 'label', label: 'Program' }, { key: 'cur_comp', label: 'Completed (this)', num: true }, { key: 'prev_comp', label: 'Completed (before)', num: true }, { key: 'chg_comp', label: 'Change', num: true, fmt: chg }], rows }}>
       <Bars data={rows} horizontal catWidth={210} series={[{ key: 'cur_comp', label: nameA }, { key: 'prev_comp', label: nameB }]} />
     </ReportCard>
@@ -247,22 +247,22 @@ function Cla({ asOf }) {
   const lbl = 'Career Learning Academy courses';
   return (<>
     <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-      <Kpi label="Learners" value={fmtNum(fu.total_learners)} sub="In any CLA course" />
-      <Kpi label="Took a free course" value={fmtNum(fu.free_learners)} sub={`${fmtNum(fu.free_completed)} finished it`} />
-      <Kpi label="Free, then paid" value={fmtNum(fu.free_then_paid)} sub={fu.rate_free_to_paid === null ? 'No free learners yet' : `${fu.rate_free_to_paid}% conversion`} />
-      <Kpi label="Free course only" value={fmtNum(fu.free_only)} sub="Never enrolled in a paid course" />
+      <Kpi label="Learners" onClick={() => jumpTo('rep-cla-courses')} value={fmtNum(fu.total_learners)} sub="In any CLA course" />
+      <Kpi label="Took a free course" onClick={() => jumpTo('rep-cla-free')} value={fmtNum(fu.free_learners)} sub={`${fmtNum(fu.free_completed)} finished it`} />
+      <Kpi label="Free, then paid" onClick={() => jumpTo('rep-cla-track')} value={fmtNum(fu.free_then_paid)} sub={fu.rate_free_to_paid === null ? 'No free learners yet' : `${fu.rate_free_to_paid}% conversion`} />
+      <Kpi label="Free course only" onClick={() => jumpTo('rep-cla-track')} value={fmtNum(fu.free_only)} sub="Never enrolled in a paid course" />
     </div>
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-      <ReportCard title="Free and paid courses" subtitle="Enrollments and outcomes by price" filters={lbl} dataAsOf={asOf}
+      <ReportCard anchor="rep-cla-free" title="Free and paid courses" subtitle="Enrollments and outcomes by price" filters={lbl} dataAsOf={asOf}
         table={{ columns: [{ key: 'pricing', label: 'Type' }, { key: 'courses', label: 'Courses', num: true }, { key: 'enrolled', label: 'Enrolled', num: true }, { key: 'in_progress', label: 'In progress', num: true }, { key: 'completed', label: 'Completed', num: true }, { key: 'dropped', label: 'Dropped', num: true }], rows: pricing }}>
         <Bars data={pricing} category="pricing" series={[{ key: 'enrolled', label: 'Enrolled' }, { key: 'completed', label: 'Completed' }, { key: 'dropped', label: 'Dropped', slot: 0 }]} />
       </ReportCard>
-      <ReportCard title="By track" subtitle="Learners in each track and how the free course converts" filters={lbl} dataAsOf={asOf}
+      <ReportCard anchor="rep-cla-track" title="By track" subtitle="Learners in each track and how the free course converts" filters={lbl} dataAsOf={asOf}
         table={{ columns: [{ key: 'label', label: 'Track' }, { key: 'learners', label: 'Learners', num: true }, { key: 'free_learners', label: 'Took free course', num: true }, { key: 'free_then_paid', label: 'Free, then paid', num: true }, { key: 'paid_no_free', label: 'Paid without free', num: true }, { key: 'completed_all_six', label: 'Completed all 6', num: true }], rows: trackRows }}>
         <Bars data={trackRows} series={[{ key: 'learners', label: 'Learners' }, { key: 'free_learners', label: 'Took free course' }, { key: 'free_then_paid', label: 'Free, then paid' }]} />
       </ReportCard>
     </div>
-    <ReportCard title="CLA courses" subtitle="Enrolled and completed in each of the 21 offerings" filters={lbl} dataAsOf={asOf}
+    <ReportCard anchor="rep-cla-courses" title="CLA courses" subtitle="Enrolled and completed in each of the 21 offerings" filters={lbl} dataAsOf={asOf}
       table={{ columns: [{ key: 'sis', label: 'SKU' }, { key: 'name', label: 'Course' }, { key: 'kind', label: 'Type' }, { key: 'pricing', label: 'Price' }, { key: 'enrolled', label: 'Enrolled', num: true }, { key: 'in_progress', label: 'In progress', num: true }, { key: 'completed', label: 'Completed', num: true }, { key: 'dropped', label: 'Dropped', num: true }], rows: courseRows }}>
       <Bars data={courseRows} category="short" horizontal catWidth={280} series={[{ key: 'enrolled', label: 'Enrolled' }, { key: 'completed', label: 'Completed' }]} />
     </ReportCard>
