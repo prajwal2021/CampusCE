@@ -63,8 +63,7 @@ export async function GET(request) {
       w.push(`extract(epoch FROM r.dropped_at - r.registered_at) / 86400 >= ${a} AND extract(epoch FROM r.dropped_at - r.registered_at) / 86400 < ${b}`);
     }
 
-    const sql = `
-      SELECT r.id, r.canvas_user_id AS user_id, r.student, r.ce_number, r.course_id, r.name AS course, r.title, r.sku,
+    const cols = `r.id, r.canvas_user_id AS user_id, r.student, r.ce_number, r.course_id, r.name AS course, r.title, r.sku,
              ${groupLabelExpr('r')} AS program, r.unit, r.term, r.state, r.status,
              r.registered_at, r.dropped_at, r.completed_at, r.start_date,
              round((extract(epoch FROM r.dropped_at - r.registered_at) / 86400)::numeric, 1)::float AS days_enrolled,
@@ -73,18 +72,24 @@ export async function GET(request) {
              r.last_activity_at AS last_activity,
              CASE r.canvas_state WHEN 'active' THEN 'Still active' WHEN 'inactive' THEN 'Deactivated' WHEN 'deleted' THEN 'Removed'
                   WHEN 'completed' THEN 'Concluded' ELSE CASE WHEN r.course_id IS NULL THEN 'Course not in Canvas' ELSE 'Not in Canvas' END END AS canvas,
-             ${T} AS is_test${progress ? `,
-             pg.total AS total_assignments, pg.done AS done_assignments,
-             CASE WHEN pg.total > 0 THEN least(100, round(100.0 * pg.done / pg.total))::int END AS progress_pct` : ''}
-      FROM ${REG}${progress ? `
-      LEFT JOIN LATERAL (
-        SELECT (SELECT count(*) FROM dbo.canvas_assignments a
-                WHERE a.context_type = 'Course' AND a.context_id = r.course_id AND a.workflow_state = 'published')::int AS total,
-               (SELECT count(*) FROM dbo.canvas_submissions s JOIN dbo.canvas_assignments a ON a.id = s.assignment_id AND a.workflow_state = 'published'
-                WHERE s.course_id = r.course_id AND s.user_id = r.canvas_user_id
-                  AND s.workflow_state IN ('submitted', 'graded', 'pending_review'))::int AS done) pg ON TRUE` : ''}
-      WHERE ${w.join(' AND ')}
-      ORDER BY ${progress ? 'progress_pct ASC NULLS LAST, ' : ''}coalesce(r.dropped_at, r.completed_at, r.registered_at) DESC NULLS LAST LIMIT 2000`;
+             ${T} AS is_test`;
+    const order = 'coalesce(r.dropped_at, r.completed_at, r.registered_at) DESC NULLS LAST';
+    // progress: published assignments per course and turned-in ones per student, counted once for the whole list
+    // (the same way the Enrollments page computes its average)
+    const sql = progress ? `
+      WITH r AS (SELECT ${cols} FROM ${REG} WHERE ${w.join(' AND ')} ORDER BY ${order} LIMIT 2000),
+      pub AS (SELECT context_id AS course_id, count(*)::int AS n FROM dbo.canvas_assignments
+              WHERE context_type = 'Course' AND workflow_state = 'published' AND context_id IN (SELECT course_id FROM r) GROUP BY 1),
+      done AS (SELECT s.course_id, s.user_id, count(*)::int AS n FROM dbo.canvas_submissions s
+               JOIN dbo.canvas_assignments a ON a.id = s.assignment_id AND a.workflow_state = 'published'
+               WHERE s.course_id IN (SELECT course_id FROM r) AND s.workflow_state IN ('submitted', 'graded', 'pending_review')
+               GROUP BY 1, 2)
+      SELECT r.*, coalesce(pub.n, 0) AS total_assignments, coalesce(done.n, 0) AS done_assignments,
+             CASE WHEN pub.n > 0 THEN least(100, round(100.0 * coalesce(done.n, 0) / pub.n))::int END AS progress_pct
+      FROM r LEFT JOIN pub ON pub.course_id = r.course_id LEFT JOIN done ON done.course_id = r.course_id AND done.user_id = r.user_id
+      ORDER BY progress_pct ASC NULLS LAST, coalesce(r.dropped_at, r.completed_at, r.registered_at) DESC NULLS LAST` : `
+      SELECT ${cols} FROM ${REG} WHERE ${w.join(' AND ')}
+      ORDER BY ${order} LIMIT 2000`;
     const [rows, asOf] = await Promise.all([q(sql, p.values), q(AS_OF_SQL)]);
     return NextResponse.json({ kind: kind.label, data_as_of: asOf.rows[0]?.t || null, rows: rows.rows, capped: rows.rows.length === 2000 });
   } catch (err) {
